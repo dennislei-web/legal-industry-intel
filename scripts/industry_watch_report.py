@@ -243,7 +243,8 @@ def build_metrics(r, cadence, turnover):
     put('lawyer_total', '全國執業律師數（公會人數）', lc.get('end'), '人', '供給')
     put('lawyer_delta', '律師數期間增減', (lc['end'] - lc_begin) if lc.get('end') is not None and lc_begin is not None else None, '人', '供給')
     put('new_lawyers', '新進律師', f['new_lawyers'], '人', '供給')
-    put('firm_to_firm', '跨所移動', f['firm_to_firm'], '筆', '人才流動')
+    put('firm_to_firm', '跨所移動（不含事務所改名）', f['firm_to_firm'], '筆', '人才流動')
+    put('firm_renamed', '事務所改名（律師跟著換所名，不計入跨所移動）', f.get('firm_renamed', 0), '筆', '人才流動')
     put('entering', '從非事務所進入事務所', f['entering'], '筆', '人才流動')
     put('leaving', '離開事務所（去企業／公職等）', f['leaving'], '筆', '人才流動')
     put('team_moves', '整團轉所（同路線 ≥3 人）', len(r['team_moves']), '組', '人才流動')
@@ -351,6 +352,12 @@ def build_report(cadence, start, end, r, prev, turnover, moj_flag=None):
     sec = {'heading': '人才流動', 'bullets': [
         f"跨所移動 {f['firm_to_firm']} 筆、從企業／公職等進入事務所 {f['entering']} 筆、離開事務所 {f['leaving']} 筆",
     ]}
+    if f.get('firm_renamed'):
+        # 改名類（mig 296）：整所換招牌或所名更正，同一批人只是登錄所名變了，不算人才流動
+        sec['bullets'].append(f"另有事務所改名 {f['firm_renamed']} 筆，不計入跨所移動（同一批人換所名）：" + '、'.join(
+            # 簡稱相同（只差「律師／法律事務所」）時寫全名，不然會變成「晉陽→晉陽」
+            (f"{t['from']}→{t['to']}" if short(t['from']) == short(t['to']) else f"{short(t['from'])}→{short(t['to'])}") + f" {t['n']} 人"
+            for t in (r.get('rename_moves') or [])[:8]))
     if r['team_moves']:
         sec['bullets'].append('整團轉所（同一路線 ≥3 人）：' + '；'.join(
             f"{short(t['from'])} → {short(t['to'])} {t['n']} 人（{'、'.join(t['names'][:6])}）" for t in r['team_moves']))
@@ -428,7 +435,8 @@ def build_report(cadence, start, end, r, prev, turnover, moj_flag=None):
     if cadence != 'weekly':
         caveats.append('裁判書與委任率的月份＝期間往前推 2 個月（司法院公開滯後），所以本期看的是較早月份。')
     S.append({'heading': '資料口徑', 'bullets': caveats + [
-        '跨所移動按事務所本所歸戶（分所併本所），兩端都不是事務所的假異動已排除。',
+        '跨所移動按事務所本所歸戶（分所併本所），兩端都不是事務所的假異動已排除；'
+        '整所換招牌與所名更正（舊所名歸零、原班人馬掛到新所名）不算跨所移動，另列「事務所改名」。兩家以上合組新所、拆夥重組、併入既有的所照算。',
         '比較基準＝同頻率的前一期報告' + (f"（{prev['title']}）" if prev else '（本期為第一份，無比較）') + '。',
     ]})
 
@@ -491,6 +499,7 @@ INTERP_SYSTEM = """你是喆律法律事務所主持律師的產業策略分析�
 資料口徑（一定要遵守）：
 - 律師異動自 2026-07-27 起才可靠。2026-10-23～10-29 法務部官網改版、異動偵測停擺；10-30／10-31 新架構首輪掃描一次補登（10-31 單日新進 175 位、新設所大增）。涵蓋這段的期間，新進律師與新設事務所數字含累積補登，不能解讀成真實增量。
 - 重點或資料口徑裡若有以 ⚠️ 開頭、說明「法務部名冊本週沒有更新／掃描沒跑」或「本期含上一期累積」的句子，那一期的跨所移動、進入／離開事務所、新設事務所就是低估或兩週合計，不可以解讀成市場真實變化，也不要拿來和前後期算增減；要在 data_cautions 寫明。
+- 「跨所移動」「整團轉所」「各所淨流」已經排除事務所改名（整所換招牌、所名更正），改名另列一項「事務所改名」；不要把改名的筆數加回去當成人才流動，也不必再提醒讀者名單裡有改名。兩家以上合組新所、拆夥重組、併入既有的所仍算跨所移動，這些是結構重組，不是挖角。
 - 週報數字小，單週 ±幾筆的變化多半是雜訊；百分比變化在基數很小時（例如上週 4 筆）沒有意義，不要拿來下結論。
 - 裁判書案量只算公開裁判書（下限）、按現任名冊回溯；月份是期間往前推 2 個月。
 - 公會人數是週更序列，跨會重複計入，看趨勢不看絕對數。
@@ -660,6 +669,57 @@ def generate(cadence, start, end, today, use_ai=True):
                  {'Prefer': 'return=minimal'})
 
 
+RECALC_KEYS = ('net_top', 'net_bottom', 'team_moves', 'moves_list', 'rename_moves')
+RECALC_DET = ('firm_to_firm', 'team_moves', 'firm_renamed')
+
+
+def recalc_flow(cadence, use_ai):
+    """跨所移動口徑改版（mig 296 排除事務所改名）後重算舊報告，舊→新。
+    只換跨所移動相關的數字、名單與明細；其餘（新設／熄燈、公會人數、裁判書、快照、離職率）沿用當時凍結的原始數字，
+    因為 firm_open_close()／firm_turnover_stats() 是即時函式，整份重產會讓舊期數字跟著現在的名冊飄、離職率段也會消失。
+    AI 解讀只重寫「跨所移動有變」的那一期和它的下一期（比較基準變了）。"""
+    sel = 'period_key,period_start,period_end,raw,metrics,sections,highlights,details'
+    rows = http('GET', f'/rest/v1/industry_watch_reports?select={sel}&cadence=eq.{cadence}&order=period_end.asc') or []
+    prev, prev_changed, n, n_ai = None, False, 0, 0
+    for r in rows:
+        start, end = dt.date.fromisoformat(r['period_start']), dt.date.fromisoformat(r['period_end'])
+        new = http('POST', '/rest/v1/rpc/industry_watch_metrics', {'p_start': start.isoformat(), 'p_end': end.isoformat()})
+        raw = dict(r['raw'])
+        old_n = raw['flow'].get('firm_to_firm')
+        raw['flow'] = dict(raw['flow'], firm_to_firm=new['flow']['firm_to_firm'], firm_renamed=new['flow']['firm_renamed'])
+        for k in RECALC_KEYS:
+            raw[k] = new[k]
+        rep = build_report(cadence, start, end, raw, prev, None, (raw.get('_flags') or {}).get('moj_stale'))
+        # 離職率是產報告當下的累積值，重算時拿不回來，沿用原報告的指標、段落與重點句
+        for k in ('turnover_rate', 'zhelu_turnover_rate'):
+            if k in (r.get('metrics') or {}):
+                rep['metrics'][k] = r['metrics'][k]
+        keep = [s for s in r.get('sections') or [] if (s.get('heading') or '').startswith('律師離職率')]
+        if keep:
+            at = next(i for i, s in enumerate(rep['sections']) if s['heading'] in ('本期待人工檢查', '資料口徑'))
+            rep['sections'][at:at] = keep
+        rep['highlights'] += [h for h in r.get('highlights') or [] if '離職率年化' in h]
+        det = dict(r.get('details') or {})
+        nd = fetch_details(start, end, set(RECALC_DET))
+        for k in RECALC_DET:
+            det[k] = nd.get(k) or []
+        http('PATCH', f'/rest/v1/industry_watch_reports?cadence=eq.{cadence}&period_key=eq.{r["period_key"]}',
+             {'summary': rep['summary'], 'highlights': rep['highlights'], 'sections': rep['sections'], 'metrics': rep['metrics'],
+              'raw': raw, 'details': det}, {'Prefer': 'return=minimal'})
+        changed = old_n != new['flow']['firm_to_firm']
+        print(f'  ✅ {cadence} {r["period_key"]}：跨所移動 {old_n} → {new["flow"]["firm_to_firm"]}（改名 {new["flow"]["firm_renamed"]}）')
+        if use_ai and (changed or prev_changed):
+            ai = interpret(cadence, start, end, rep, history_for(cadence, end))
+            if ai:
+                http('PATCH', f'/rest/v1/industry_watch_reports?cadence=eq.{cadence}&period_key=eq.{r["period_key"]}', ai,
+                     {'Prefer': 'return=minimal'})
+                n_ai += 1
+        prev = {'title': rep['title'], 'metrics': rep['metrics'], 'flags': raw.get('_flags')}
+        prev_changed = changed
+        n += 1
+    return n, n_ai
+
+
 def interpret_existing(cadence, force, recent=None):
     """幫已存在的報告補（或重寫）AI 解讀，舊→新；recent＝只看最近 N 期"""
     sel = 'period_key,period_start,period_end,title,highlights,sections,metrics,interpretation'
@@ -684,7 +744,7 @@ def interpret_existing(cadence, force, recent=None):
 def main():
     global URL, KEY
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['auto', 'backfill', 'interpret', 'details', 'weekly', 'monthly', 'quarterly', 'yearly'])
+    ap.add_argument('mode', choices=['auto', 'backfill', 'interpret', 'details', 'recalc-flow', 'weekly', 'monthly', 'quarterly', 'yearly'])
     ap.add_argument('--period')
     ap.add_argument('--force', action='store_true', help='不檢查產出日、已存在也重產（interpret 模式＝已有解讀也重寫）')
     ap.add_argument('--no-ai', action='store_true', help='只產規則報告，不呼叫 Claude 解讀')
@@ -702,6 +762,12 @@ def main():
     if a.mode == 'details':
         for cad in ([a.cadence] if a.cadence else ['weekly', 'monthly', 'quarterly', 'yearly']):
             print(f'{CADENCE_LABEL[cad]}：補明細 {backfill_details(cad, a.force)} 份')
+        return
+
+    if a.mode == 'recalc-flow':
+        for cad in ([a.cadence] if a.cadence else ['weekly', 'monthly', 'quarterly', 'yearly']):
+            n, n_ai = recalc_flow(cad, use_ai)
+            print(f'{CADENCE_LABEL[cad]}：重算 {n} 份、重寫解讀 {n_ai} 份')
         return
 
     if a.mode == 'interpret':

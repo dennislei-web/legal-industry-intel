@@ -17630,6 +17630,7 @@ const IW_DET = {
     ['來源事務所', x => x.split_from ? iwOffice(x.split_from) : ((x.from_firms || []).map(iwOffice).join('、') || '—')],
     ['律師（最多列 6 位）', x => iwNames(x.names), 0, 1], ['首見日', x => iwTxt(x.d)]],
   firm_to_firm: IW_MOVE('原事務所', '新事務所', '—'),
+  firm_renamed: IW_MOVE('原所名', '新所名', '—'),
   entering: IW_MOVE('原登錄單位', '新事務所', '—'),
   leaving: IW_MOVE('原事務所', '新登錄單位', '未登錄'),
   team_moves: [['原事務所', x => iwOffice(x.from)], ['新事務所', x => iwOffice(x.to)], ['人數', x => iwCnt(x.n), 1], ['律師', x => iwNames(x.names), 0, 1]],

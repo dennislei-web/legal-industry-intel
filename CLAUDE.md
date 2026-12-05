@@ -671,6 +671,11 @@
   下一期讀到上一期有旗標就加註「本期含上一期累積」。AI 解讀的系統提示也寫了遇到 ⚠️ 加註不可解讀成真實變化。
   起因：2026-11-14～11-20 掃描 13,559 頁全讀到、連線失敗 0，但轉所 0、公會合計與前週同為 13,626、首頁截止日照常跳到 115/11/19（8 月以來每週至少 20 筆，從沒 0 過）；
   推測法務部那次週四批次沒帶進公會送的變更（無法證實）。同一週「轉非正常 12、熄燈 6」是 11-16 新增的 404 待複查自動收尾一次清掉 11-06 起累積的佇列。
+- **跨所移動排除事務所改名（mig 296，2026-12-05）**：`industry_watch_metrics`／`industry_watch_details` 的 `mv` 先扣掉改名類——`firm_open_close()` 熄燈側
+  `kind='rename'` 而且（`name_fix` 或去向所在新設側也判 `rename`）。跨所移動、整團轉所、各所淨流、轉所名單都不含；改名另列指標 `firm_renamed`、路線 `rename_moves`。
+  兩家以上合組新所（merger）、拆夥重組、併入既有的所照算。`firm_change_all` 仍含改名（`moj_week_flag` 用）。舊所歸零後才判得出改名，歸零前先走的人當期仍算跨所移動。
+  口徑改版後重算舊報告用 `recalc-flow [--cadence] [--no-ai]`：只換跨所移動相關數字／名單／明細，其餘沿用當時凍結的 `raw`（整份 `--force` 重產會讓舊期新設／熄燈跟著現在名冊飄、
+  月報的離職率段也會消失）；解讀只重寫數字有變的那期與下一期。
 - **AI 解讀（mig 274，2026-11-10）**：`interpretation` jsonb（headline／insights[{title,body}]／zhelu／actions／watch／data_cautions）＋`interp_model`＋`interpreted_at`。
   產一期時若有 `ANTHROPIC_API_KEY`（環境變數 → scripts/.env → `ANTHROPIC_KEY_FILE` 指的 .env）就呼叫 Claude（effort high、structured outputs、串流、`fallbacks: "default"`，新模型不收 fallbacks 就退回不帶）。
   **模型（2026-11-10 使用者指定）**：週報固定 `claude-opus-5-5`；月報／季報／年報用**執行當下最新的 Fable**（`interp_model_for()` 以 Models API 取 created_at 最新的 `claude-fable-*`，查不到用 `claude-fable-5-2`）。
