@@ -2587,6 +2587,57 @@
       </div>
     </div>
 
+    <!-- ==================== TAB: ADWATCH（廣告分析；admin 限定，mig 297；資料全在 ad_watch_* 表，前端不寫死） ==================== -->
+    <div id="tab-adwatch" class="tab-content">
+      <style>
+        .aw-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0;}
+        .aw-kpi{background:var(--ghost-bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;}
+        .aw-kpi-v{font-size:1.4rem;font-weight:700;}
+        .aw-kpi-l{font-size:0.74rem;color:var(--text-muted);margin-top:2px;line-height:1.5;}
+        .aw-tag{display:inline-block;font-size:0.7rem;border-radius:10px;padding:1px 8px;border:1px solid var(--border);color:var(--text-muted);white-space:nowrap;}
+        .aw-sub{font-size:0.72rem;color:var(--text-muted);line-height:1.55;margin-top:2px;}
+        .aw-tbl td{vertical-align:top;font-size:0.8rem;line-height:1.55;}
+        .aw-tbl th{white-space:nowrap;text-transform:none;letter-spacing:0;}
+        .aw-row{cursor:pointer;}
+        .aw-row:hover td{background:var(--ghost-bg);}
+        .aw-detail td{background:var(--ghost-bg);}
+        .aw-dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;font-size:0.78rem;line-height:1.7;}
+        .aw-dh{font-weight:600;margin-bottom:4px;}
+        .aw-note{font-size:0.76rem;color:var(--text-muted);line-height:1.75;}
+        .aw-note a, .aw-dgrid a{color:var(--blue);text-decoration:none;}
+        #tab-adwatch details > summary{cursor:pointer;font-size:0.78rem;color:var(--text-muted);margin-top:10px;}
+      </style>
+      <div class="card" style="margin-top:16px;border:1px solid var(--gold);">
+        <div class="card-title">&#128274; 各所廣告投放對照 <span style="font-size:0.7rem;color:var(--gold);border:1px solid var(--gold);border-radius:6px;padding:1px 6px;margin-left:6px;">admin</span></div>
+        <div class="aw-note" id="awIntro">載入中…</div>
+        <div class="aw-kpis" id="awKpis"></div>
+        <div id="awTable"></div>
+        <div class="aw-note" id="awTableNote" style="margin-top:10px;"></div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <div class="card-title">搜尋廣告：對手每月曝光比重</div>
+        <div class="aw-note">
+          來自喆律自己 Google Ads 帳戶的「競價分析」：在我們的廣告有機會出現的那些搜尋裡，對手的廣告出現了幾成。
+          只代表和我們搶同一批搜尋的部分，不是對手全部的廣告量。低於 10% 的月份 Google 不給數字，圖上留空。
+        </div>
+        <div style="height:280px;margin-top:10px;"><canvas id="awIsChart"></canvas></div>
+        <details><summary>看每個月的數字</summary><div id="awIsTable" style="margin-top:8px;"></div></details>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <div class="card-title">每月花費估算</div>
+        <div class="aw-note">沒有任何公開來源會寫對手花多少。下面的金額都是推算，只看量級（每月幾萬、幾十萬還是上百萬），不要當成精確數字。</div>
+        <div id="awEst" style="margin-top:10px;"></div>
+        <div id="awBench"></div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <div class="card-title">資料多久更新一次</div>
+        <div class="aw-note">
+          更新方式：對 Claude 說「更新廣告分析」。每次更新是往下加一筆新的觀察值，舊的不會被蓋掉；累積幾週之後，上面的表會自動顯示和前一次相比多了還是少了。
+        </div>
+        <div id="awSources" style="margin-top:10px;"></div>
+      </div>
+    </div>
+
     <!-- ==================== TAB: SALARY（法律產業薪資分析；admin 限定，mig 247／248／249／250） ==================== -->
     <div id="tab-salary" class="tab-content">
       <style>
@@ -5057,6 +5108,7 @@ const SECTIONS = {
     { tab: 'alumni', label: '喆律校友會', adminOnly: true },
     { tab: 'law010', label: '010 合作律師', adminOnly: true, managerOnly: true },   // 檢視者看不到（view 內也只認 admin，mig 075）
     { tab: 'deepreport', label: '產業深度報告', adminOnly: true },
+    { tab: 'adwatch', label: '廣告分析', adminOnly: true },
     { tab: 'nlwatch', label: '併購觀察名單', adminOnly: true },
     { tab: 'fieldnotes', label: '合夥人訪談筆記', adminOnly: true },
     { tab: 'salary', label: '法律產業薪資分析', adminOnly: true },
@@ -5137,6 +5189,7 @@ function showTab(tab) {
   if (tab === 'landagent') loadLandagentOnce();
   if (tab === 'nonlit') loadNonlitOnce();
   if (tab === 'nlwatch' && isAdmin) loadNlWatchlist();
+  if (tab === 'adwatch' && isAdmin) loadAdWatchOnce();
   if (tab === 'fieldnotes' && isAdmin) loadFieldNotes();
   if (tab === 'salary' && isAdmin) loadSalaryOnce();
   if (tab === 'watch' && isAdmin) loadWatchOnce();
@@ -11774,6 +11827,7 @@ const STATIC_PAGE_SOURCES = {
   'zhelu/alumni': ['喆律校友 MOJ 刷新（每週一凌晨自動）'],
   'zhelu/law010': ['010 總表每日同步（lawyer-dashboard 管線）'],
   'zhelu/nlwatch': ['ip_watchlist 人工維護＋TIPO 年更自動重算'],
+  'zhelu/adwatch': ['Google 廣告透明度中心、Meta 廣告庫、LINE 官方帳號頁（免登入；建議每週，請 Claude「更新廣告分析」）', '喆律 Google Ads 競價分析與自家廣告單價（要用雷皓明律師的登入；建議每月）→ ad_watch_* 表（mig 297，只增不改）'],
   'zhelu/fieldnotes': ['雷皓明拜訪各所律師的口述＋北所面試筆記彙整 → Claude 依 docs/field-notes 規格寫入 firm_field_notes／facts（mig 196–204）', '面向概述 field_note_overviews（mig 205–206，Claude 撰寫、雷核定）＋面試筆記市場帶 interview_market_bands（mig 200–201）'],
   'zhelu/salary': ['Lawsnote JobBoard《2023 台灣律師職涯市場報告》種子（labor_comp_series，mig 247，一次性手動）', '站內名冊／裁判書年資（labor_seniority_dist、lawyer_cohort_retention 即時 RPC）', '面試筆記市場帶 interview_market_bands（admin，隨月更增量同步換版）'],
   'judge/judge-changes': ['FJUD 職務法庭裁判（手動・月增量極低）', '監察院彈劾案文 CyBsBox（手動）', '司法院法官評鑑決議書（手動・judge_evaluations.py）'],
@@ -19304,6 +19358,294 @@ function fnRenderModal(C, firmName) {
   if (raws.length) h += raws.map(n => `<details class="fn-sub"><summary>原始口述（${fnIsInterview(n) ? '面試筆記' : '拜訪'} ${escHtml(fnDateText(n))}・${escHtml(n.source_role || '')}）</summary><div class="fn-raw">${escHtml(n.raw_notes)}</div></details>`).join('');
   body.innerHTML = h + '</div>';
   fnSetStickyTop();
+}
+
+// --- 廣告分析（喆律戰情；admin-only；ad_watch_* 五張表，mig 297）---
+// 資料全部來自 DB（前端不寫死）：名單 ad_watch_firms、分身 ad_watch_assets、觀察值 ad_watch_obs（只增不改＝時間序列）、
+// 花費估算 ad_watch_estimates、喆律自家單價 ad_watch_benchmarks（只有管理員讀得到，檢視者拿到空陣列、該區塊不顯示）。
+// 人數與推估營收讀 firm_analysis_facts（和產業深度報告同一份）。
+let _awLoaded = false, _awData = null;
+const _awOpen = {};
+const AW_STATUS = { active: '查得到在投', code_only: '官網有廣告碼、查不到在投', none: '沒查到付費廣告', unchecked: '還沒查' };
+const AW_KIND = { domain: '網域', google_advertiser: 'Google 廣告主', fb_page: '臉書粉專', line_oa: 'LINE 官方帳號' };
+const AW_CH = { google_search: 'Google 搜尋廣告', meta: 'Meta 廣告', line: 'LINE 廣告', other: '其他' };
+const AW_CONF = { mid: '中', low: '低' };
+const AW_METRIC = { creatives_total: '列得出的素材數', creatives_running_7d: '近 7 天在放送', active_ads: '投放中則數', friends: '好友數', impression_share_period: '期間曝光比重（%）' };
+// 各來源建議多久更新一次（天）。「上次更新」由 ad_watch_obs.created_at／benchmarks.as_of 算，不寫死。
+const AW_SOURCES = [
+  { key: 'meta_library', label: 'Meta 廣告庫', what: '每個粉專當天投放中的廣告則數、主題、開始日', every: 7, login: '不用',
+    why: '台灣的一般廣告下架後就從廣告庫消失，當週沒存下來就永遠查不到。' },
+  { key: 'google_transparency', label: 'Google 廣告透明度中心', what: '每個網域與廣告主列得出的素材數、近 7 天在放送幾則', every: 7, login: '不用',
+    why: '看得到歷史素材，但「現在在跑幾則」只有當下看得到。' },
+  { key: 'line_page', label: 'LINE 官方帳號頁', what: '好友數', every: 7, login: '不用',
+    why: '多數廣告最後都導到 LINE，好友數每週增加多少是成效最直接的訊號。' },
+  { key: 'auction_insights', label: '喆律 Google Ads 競價分析', what: '對手在我們出現的搜尋上的每月曝光比重', every: 31, login: '要雷皓明律師的登入',
+    why: 'Google 以月為單位給數字；每月初補上個月。' },
+  { key: 'benchmarks', label: '喆律自己的廣告單價', what: '估對手花費用的每次曝光成本、每個名單成本', every: 92, login: '要雷皓明律師的登入',
+    why: '單價變動慢，每季重讀一次，並重算花費估算。' },
+];
+function awFirmShort(name) { return String(name || '').replace(/(國際)?(法律|律師)事務所$/, ''); }
+async function awFetchAll(table, orderCol) {
+  // PostgREST 單次最多 1000 列：逐頁讀，order 用唯一鍵
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from(table).select('*').order(orderCol).range(from, from + 999);
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+async function loadAdWatchOnce() {
+  if (_awLoaded) return;
+  _awLoaded = true;
+  const intro = document.getElementById('awIntro');
+  try {
+    const [firms, assets, obs, ests, bench] = await Promise.all([
+      awFetchAll('ad_watch_firms', 'sort'),
+      awFetchAll('ad_watch_assets', 'id'),
+      awFetchAll('ad_watch_obs', 'id'),
+      awFetchAll('ad_watch_estimates', 'id'),
+      awFetchAll('ad_watch_benchmarks', 'sort').catch(() => []),
+    ]);
+    if (!firms.length) { intro.textContent = '還沒有資料（或這個帳號沒有權限）。'; _awLoaded = false; return; }
+    const names = firms.map(f => f.firm);
+    const [fq, cq] = await Promise.all([
+      db.from('firm_analysis_facts').select('firm,lawyer_count,rev_low_wan,rev_high_wan').in('firm', names),
+      db.from('firm_analysis_facts').select('firm', { count: 'exact', head: true }).eq('type', '線上行銷'),
+    ]);
+    const facts = {};
+    (fq.data || []).forEach(r => { facts[r.firm] = r; });
+    _awData = { firms, assets, obs, ests, bench, facts, typeTotal: cq.count || null };
+    awRenderAll();
+  } catch (e) {
+    _awLoaded = false;
+    console.error('廣告分析載入失敗', e);
+    intro.textContent = '載入失敗：' + (e.message || e);
+  }
+}
+// 某家某指標依日期加總（同一天多個粉專／帳號相加），由舊到新
+function awSeries(firm, source, metric) {
+  const m = new Map();
+  _awData.obs.forEach(o => {
+    if (o.firm !== firm || o.source !== source || o.metric !== metric || o.value == null) return;
+    if (!m.has(o.obs_date)) m.set(o.obs_date, { d: o.obs_date, v: 0 });
+    m.get(o.obs_date).v += Number(o.value);
+  });
+  return Array.from(m.values()).sort((a, b) => (a.d < b.d ? -1 : 1));
+}
+function awNumCell(firm, source, metric, unit, extra) {
+  const s = awSeries(firm, source, metric);
+  if (!s.length) return '<span style="color:var(--text-muted);">—</span>' + (extra ? `<div class="aw-sub">${extra}</div>` : '');
+  const cur = s[s.length - 1], prev = s[s.length - 2];
+  let h = `<strong>${cur.v.toLocaleString()}</strong> ${unit}`;
+  if (prev) {
+    const d = cur.v - prev.v;
+    h += `<div class="aw-sub">${escHtml(prev.d.slice(5))} 是 ${prev.v.toLocaleString()} ${unit}，${d === 0 ? '沒變' : (d > 0 ? '多 ' : '少 ') + Math.abs(d).toLocaleString()}</div>`;
+  }
+  if (extra) h += `<div class="aw-sub">${extra}</div>`;
+  return h;
+}
+// 某家每個管道最新一次的估算
+function awLatestEst(firm) {
+  const by = {};
+  _awData.ests.filter(e => e.firm === firm).forEach(e => { if (!by[e.channel] || by[e.channel].as_of < e.as_of) by[e.channel] = e; });
+  return Object.values(by);
+}
+function awEstRange(e) {
+  const f = v => Number(v).toLocaleString();
+  return e.monthly_low_wan == null ? '—' : `${f(e.monthly_low_wan)}–${f(e.monthly_high_wan)} 萬`;
+}
+function awToggle(i) {
+  const f = _awData.firms[i]; if (!f) return;
+  _awOpen[f.firm] = !_awOpen[f.firm];
+  awRenderTable();
+}
+function awRenderAll() { awRenderTable(); awRenderIs(); awRenderEst(); awRenderSources(); }
+function awDetailHtml(w) {
+  const d = _awData;
+  const assets = d.assets.filter(a => a.firm === w.firm);
+  const assetHtml = Object.keys(AW_KIND).map(k => {
+    const rows = assets.filter(a => a.kind === k);
+    if (!rows.length) return '';
+    return `<div><span style="color:var(--text-muted);">${AW_KIND[k]}：</span>` + rows.map(a => {
+      let t = escHtml(a.label && a.label !== a.ident ? `${a.label}（${a.ident}）` : a.ident);
+      if (k === 'fb_page' && /^\d+$/.test(a.ident)) {
+        t = `<a target="_blank" rel="noopener" href="https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=TW&search_type=page&view_all_page_id=${a.ident}">${escHtml(a.label || a.ident)}</a>`;
+      }
+      return t + (a.note ? `<span style="color:var(--text-muted);">〔${escHtml(a.note)}〕</span>` : '');
+    }).join('、') + '</div>';
+  }).join('');
+  const obs = d.obs.filter(o => o.firm === w.firm && o.metric !== 'impression_share')
+    .sort((a, b) => (a.obs_date < b.obs_date ? 1 : a.obs_date > b.obs_date ? -1 : a.id - b.id));
+  const srcLabel = k => (AW_SOURCES.find(s => s.key === k) || {}).label || k;
+  const obsHtml = obs.length ? obs.map(o =>
+    `<div>${escHtml(o.obs_date)}・${escHtml(srcLabel(o.source))}・${escHtml(AW_METRIC[o.metric] || o.metric)}${o.scope ? '・' + escHtml(o.scope) : ''}：<strong>${o.value != null ? Number(o.value).toLocaleString() : escHtml(o.value_text || '—')}</strong>${o.note ? `<span style="color:var(--text-muted);">（${escHtml(o.note)}）</span>` : ''}</div>`
+  ).join('') : '<div style="color:var(--text-muted);">還沒有紀錄</div>';
+  const notes = [w.note, w.google_note ? 'Google：' + w.google_note : '', w.meta_note ? 'Meta：' + w.meta_note : ''].filter(Boolean)
+    .map(t => `<div>${escHtml(t)}</div>`).join('');
+  return `<div class="aw-dgrid">
+    <div><div class="aw-dh">網域、粉專與帳號</div>${assetHtml || '<div style="color:var(--text-muted);">還沒有紀錄</div>'}</div>
+    <div><div class="aw-dh">每次查到的數字（新到舊）</div>${obsHtml}</div>
+    <div><div class="aw-dh">備註</div>${notes || '<div style="color:var(--text-muted);">—</div>'}<div class="aw-sub">最近一次查：${escHtml(w.checked_on || '—')}</div></div>
+  </div>`;
+}
+function awRenderTable() {
+  const d = _awData;
+  const tracked = d.firms.filter(f => !f.is_self);
+  const cnt = s => tracked.filter(f => f.status === s).length;
+  const estFirms = new Set(d.ests.map(e => e.firm));
+  const lastChecked = d.firms.map(f => f.checked_on).filter(Boolean).sort().pop() || '—';
+  document.getElementById('awIntro').innerHTML =
+    `追蹤「線上行銷」${d.typeTotal ? ' ' + d.typeTotal + ' 家裡' : '類'}推估營收最高的 <strong>${tracked.length}</strong> 家（名單與營收和「產業深度報告」同一份）。` +
+    '「在哪些管道投、導到哪裡、主打什麼」查得到；「花多少」沒有公開來源，表裡的金額都是推算。點任何一列，看這家的網域、粉專和每次查到的數字。';
+  const kpi = (v, l) => `<div class="aw-kpi"><div class="aw-kpi-v">${v}</div><div class="aw-kpi-l">${l}</div></div>`;
+  document.getElementById('awKpis').innerHTML =
+    kpi(tracked.length + ' 家', '追蹤中') +
+    kpi(cnt('active') + ' 家', '查得到在投付費廣告') +
+    kpi(tracked.filter(f => estFirms.has(f.firm)).length + ' 家', '估得出每月花費') +
+    kpi(escHtml(lastChecked), '最近一次查');
+  const shown = d.firms.filter(f => f.status === 'active' || f.status === 'code_only');
+  const rowHtml = w => {
+    const i = d.firms.indexOf(w);
+    const fa = d.facts[w.firm] || {};
+    const rev = fa.rev_low_wan != null ? `推估營收 ${(fa.rev_low_wan / 10000).toFixed(1)}–${(fa.rev_high_wan / 10000).toFixed(1)} 億` : '';
+    const run7 = awSeries(w.firm, 'google_transparency', 'creatives_running_7d').pop();
+    const gExtra = [run7 ? `近 7 天 ${run7.v.toLocaleString()} 則在放送` : '', w.google_note ? escHtml(w.google_note) : ''].filter(Boolean).join('<br>');
+    const ests = awLatestEst(w.firm);
+    const estHtml = ests.length
+      ? ests.map(e => `<div><strong>${awEstRange(e)}</strong><div class="aw-sub">${escHtml(AW_CH[e.channel] || e.channel)}・可信度${AW_CONF[e.confidence] || ''}</div></div>`).join('')
+      : `<span style="color:var(--text-muted);">${w.is_self ? '—' : w.status === 'active' ? '估不出來' : '—'}</span>`;
+    const open = !!_awOpen[w.firm];
+    return `<tr class="aw-row" onclick="awToggle(${i})" title="點一下看明細">
+      <td style="white-space:nowrap;"><span style="color:var(--text-muted);font-size:0.7rem;">${open ? '▼' : '▶'}</span> <span onclick="event.stopPropagation()">${firmLink(w.firm, '', escHtml(awFirmShort(w.firm)))}</span>${w.is_self ? ' <span class="aw-tag">對照</span>' : ''}
+        <div class="aw-sub">${fa.lawyer_count != null ? fa.lawyer_count + ' 位律師' : ''}${rev ? '<br>' + rev : ''}${w.brand_alias ? '<br>品牌：' + escHtml(w.brand_alias) : ''}</div>
+        ${w.status !== 'active' ? `<div style="margin-top:3px;"><span class="aw-tag">${AW_STATUS[w.status]}</span></div>` : ''}</td>
+      <td style="min-width:150px;">${awNumCell(w.firm, 'google_transparency', 'creatives_total', '則', gExtra)}</td>
+      <td style="min-width:150px;">${awNumCell(w.firm, 'meta_library', 'active_ads', '則', w.meta_note ? escHtml(w.meta_note) : '')}</td>
+      <td style="white-space:nowrap;">${awNumCell(w.firm, 'line_page', 'friends', '人', '')}</td>
+      <td style="min-width:90px;">${escHtml(w.funnel_end || '—')}</td>
+      <td style="min-width:170px;">${escHtml(w.pitch || '—')}</td>
+      <td style="white-space:nowrap;">${estHtml}</td>
+    </tr>` + (open ? `<tr class="aw-detail"><td colspan="7">${awDetailHtml(w)}</td></tr>` : '');
+  };
+  document.getElementById('awTable').innerHTML = `<div class="table-wrap"><table class="aw-tbl">
+    <thead><tr><th>事務所</th><th>Google 廣告<div class="aw-sub" style="font-weight:400;">透明度中心列得出的素材</div></th><th>Meta 廣告<div class="aw-sub" style="font-weight:400;">當天投放中</div></th><th>LINE 好友</th><th>導到哪裡</th><th>主打</th><th>每月花費（推算）</th></tr></thead>
+    <tbody>${shown.map(rowHtml).join('')}</tbody></table></div>`;
+  const list = s => tracked.filter(f => f.status === s);
+  const nameList = rows => rows.map(f => firmLink(f.firm, '', escHtml(awFirmShort(f.firm)))).join('、');
+  const parts = [];
+  if (list('none').length) parts.push(`<strong>沒查到付費廣告（${list('none').length} 家）</strong>：${nameList(list('none'))}。兩個廣告庫都查不到、官網也沒有廣告碼；它們被歸在「線上行銷」可能是靠 Google 評論與內容。`);
+  if (list('unchecked').length) parts.push(`<strong>還沒查（${list('unchecked').length} 家）</strong>：` + list('unchecked').map(f => firmLink(f.firm, '', escHtml(awFirmShort(f.firm))) + (f.note ? '——' + escHtml(f.note) : '')).join('；'));
+  parts.push('Google 欄是素材數、Meta 欄是當天投放中的則數，都不是花費。Meta 只看得到查詢當天還在跑的廣告。');
+  document.getElementById('awTableNote').innerHTML = parts.map(p => `<div>${p}</div>`).join('');
+}
+function awRenderIs() {
+  const d = _awData;
+  const rows = d.obs.filter(o => o.metric === 'impression_share');
+  const box = document.getElementById('awIsTable');
+  const cv = document.getElementById('awIsChart');
+  if (!rows.length) { box.innerHTML = '<div class="aw-note">還沒有資料。</div>'; return; }
+  const months = Array.from(new Set(rows.map(o => o.obs_date.slice(0, 7)))).sort();
+  const firmSort = {}; d.firms.forEach(f => { firmSort[f.firm] = f; });
+  // 一條線＝一家的一個網域；顏色跟著網域走（依名單順序固定指派），自己用灰色虛線當參考
+  const keys = Array.from(new Set(rows.map(o => o.firm + '\u0001' + o.scope)))
+    .map(k => { const [firm, scope] = k.split('\u0001'); return { firm, scope, self: !!(firmSort[firm] || {}).is_self, sort: (firmSort[firm] || {}).sort || 0 }; })
+    .sort((a, b) => (a.self - b.self) || (a.sort - b.sort) || (a.scope < b.scope ? -1 : 1));
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const muted = css('--text-muted') || '#8899aa';
+  const palette = [css('--blue'), css('--orange'), css('--purple'), css('--green'), css('--gold')];
+  const dashes = [[], [6, 3], [2, 3], [8, 3, 2, 3], [4, 4]];
+  let ci = 0;
+  const val = (k, m) => rows.find(o => o.firm === k.firm && o.scope === k.scope && o.obs_date.slice(0, 7) === m);
+  const label = k => {
+    const dom = (k.scope.split('｜')[1] || k.scope);
+    return k.self ? '我們自己' : `${awFirmShort(k.firm)}（${dom}）`;
+  };
+  const datasets = keys.map(k => {
+    const idx = k.self ? -1 : ci++;
+    const color = k.self ? muted : (palette[idx] || muted);
+    return {
+      label: label(k),
+      data: months.map(m => { const o = val(k, m); return o && o.value != null ? Number(o.value) : null; }),
+      borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, tension: 0.2, fill: false, spanGaps: false,
+      borderDash: k.self ? [3, 3] : (dashes[idx] || []),
+    };
+  });
+  if (chartInstances.awIs) chartInstances.awIs.destroy();
+  chartInstances.awIs = new Chart(cv.getContext('2d'), {
+    type: 'line',
+    data: { labels: months.map(m => m.slice(0, 4) + ' 年 ' + Number(m.slice(5)) + ' 月'), datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'bottom', labels: { color: muted, boxWidth: 24, font: { size: 11 } } },
+        tooltip: { callbacks: { label: c => `${c.dataset.label}：${c.parsed.y != null ? c.parsed.y.toFixed(1) + '%' : '低於 10%'}` } },
+      },
+      scales: {
+        x: { ticks: { color: muted, font: { size: 10 } }, grid: { display: false } },
+        y: { beginAtZero: true, ticks: { color: muted, font: { size: 10 }, callback: v => v + '%' }, grid: { color: 'rgba(128,128,128,0.15)' } },
+      },
+    },
+  });
+  requestAnimationFrame(() => { if (chartInstances.awIs) chartInstances.awIs.resize(); });
+  const partial = rows.filter(o => o.note).map(o => `${Number(o.obs_date.slice(5, 7))} 月${o.note}`);
+  box.innerHTML = `<div class="table-wrap"><table class="aw-tbl">
+    <thead><tr><th>網域</th>${months.map(m => `<th style="text-align:right;">${Number(m.slice(5))} 月</th>`).join('')}</tr></thead>
+    <tbody>${keys.map(k => `<tr><td style="white-space:nowrap;">${escHtml(label(k))}</td>${months.map(m => {
+      const o = val(k, m);
+      return `<td style="text-align:right;">${!o ? '' : o.value != null ? Number(o.value).toFixed(1) + '%' : '<span style="color:var(--text-muted);">' + escHtml(o.value_text || '') + '</span>'}</td>`;
+    }).join('')}</tr>`).join('')}</tbody></table></div>` +
+    (partial.length ? `<div class="aw-note">${escHtml(Array.from(new Set(partial)).join('；'))}。</div>` : '');
+}
+function awRenderEst() {
+  const d = _awData;
+  const rows = [];
+  d.firms.forEach(f => awLatestEst(f.firm).forEach(e => rows.push({ f, e })));
+  const noEst = d.firms.filter(f => !f.is_self && f.status === 'active' && !d.ests.some(e => e.firm === f.firm));
+  document.getElementById('awEst').innerHTML = (rows.length ? `<div class="table-wrap"><table class="aw-tbl">
+    <thead><tr><th>事務所</th><th>管道</th><th style="text-align:right;">每月（推算）</th><th>算了哪些</th><th>怎麼算的</th><th>可信度</th><th>估算日</th></tr></thead>
+    <tbody>${rows.map(({ f, e }) => `<tr>
+      <td style="white-space:nowrap;">${firmLink(f.firm, '', escHtml(awFirmShort(f.firm)))}</td>
+      <td style="white-space:nowrap;">${escHtml(AW_CH[e.channel] || e.channel)}</td>
+      <td style="text-align:right;white-space:nowrap;"><strong>${awEstRange(e)}</strong></td>
+      <td style="min-width:160px;">${escHtml(e.scope || '')}</td>
+      <td style="min-width:280px;color:var(--text-muted);">${escHtml(e.method || '')}</td>
+      <td style="white-space:nowrap;">${AW_CONF[e.confidence] || ''}</td>
+      <td style="white-space:nowrap;">${escHtml(e.as_of)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="aw-note">還沒有估算。</div>') +
+    (noEst.length ? `<div class="aw-note" style="margin-top:8px;"><strong>在投但估不出來（${noEst.length} 家）</strong>：${noEst.map(f => escHtml(awFirmShort(f.firm))).join('、')}。它們沒有出現在喆律帳戶的競價分析裡（代表和我們搶的不是同一批搜尋），Meta 查詢當天也沒有投放中的接案廣告可以算。</div>` : '');
+  // 喆律自家單價：只有管理員讀得到；檢視者拿到空陣列，整塊不顯示
+  const latest = {};
+  d.bench.forEach(b => { if (!latest[b.key] || latest[b.key].as_of < b.as_of) latest[b.key] = b; });
+  const bl = Object.values(latest).sort((a, b) => a.sort - b.sort);
+  document.getElementById('awBench').innerHTML = bl.length ? `<details><summary>估算用的喆律自家單價（只有管理員看得到）</summary>
+    <div class="table-wrap" style="margin-top:8px;"><table class="aw-tbl">
+    <thead><tr><th>項目</th><th style="text-align:right;">數字</th><th>期間</th><th>從哪裡讀的</th><th>說明</th></tr></thead>
+    <tbody>${bl.map(b => `<tr><td style="white-space:nowrap;">${escHtml(b.label)}</td>
+      <td style="text-align:right;white-space:nowrap;"><strong>${b.value != null ? Number(b.value).toLocaleString() : '—'}</strong> ${escHtml(b.unit || '')}</td>
+      <td style="white-space:nowrap;">${escHtml(b.period || '')}</td><td>${escHtml(b.source || '')}</td>
+      <td style="min-width:240px;color:var(--text-muted);">${escHtml(b.note || '')}</td></tr>`).join('')}</tbody></table></div></details>` : '';
+}
+function awRenderSources() {
+  const d = _awData;
+  const last = {};
+  d.obs.forEach(o => { const t = String(o.created_at || o.obs_date).slice(0, 10); if (!last[o.source] || last[o.source] < t) last[o.source] = t; });
+  d.bench.forEach(b => { if (!last.benchmarks || last.benchmarks < b.as_of) last.benchmarks = b.as_of; });
+  const today = new Date();
+  const days = t => Math.floor((today - new Date(t + 'T00:00:00')) / 86400000);
+  document.getElementById('awSources').innerHTML = `<div class="table-wrap"><table class="aw-tbl">
+    <thead><tr><th>來源</th><th>看什麼</th><th>建議多久一次</th><th>要不要登入</th><th>上次更新</th><th>現在</th><th>為什麼是這個頻率</th></tr></thead>
+    <tbody>${AW_SOURCES.map(s => {
+      const t = last[s.key];
+      const n = t ? days(t) : null;
+      const state = t == null ? '<span style="color:var(--text-muted);">—</span>'
+        : n > s.every ? `<span class="aw-tag" style="color:var(--orange);border-color:var(--orange);">該更新了（已過 ${n} 天）</span>`
+        : `<span style="color:var(--text-muted);">還在期限內（${n} 天前）</span>`;
+      return `<tr><td style="white-space:nowrap;">${s.label}</td><td style="min-width:200px;">${s.what}</td>
+        <td style="white-space:nowrap;">${s.every === 7 ? '每週' : s.every === 31 ? '每月' : '每季'}</td>
+        <td style="white-space:nowrap;">${s.login}</td><td style="white-space:nowrap;">${t ? escHtml(t) : '—'}</td>
+        <td style="white-space:nowrap;">${state}</td><td style="min-width:220px;color:var(--text-muted);">${s.why}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
 }
 
 // --- 併購觀察名單（ip_watchlist admin-only 表＋tipo_* 即時指標，migration 117）---
