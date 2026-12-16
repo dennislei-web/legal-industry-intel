@@ -53,3 +53,6 @@ scripts/judgment_stats_monthly.log
 
 # 產業觀察 AI 解讀本機 launcher log（含人名異動，不進公開 repo）
 scripts/industry_watch_local.log
+
+# 法官名冊月更 launcher log（本機排程）
+scripts/jy_judges_monthly.log

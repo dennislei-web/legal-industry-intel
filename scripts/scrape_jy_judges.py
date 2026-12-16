@@ -21,6 +21,7 @@ WAF 注意（2026-07 起）:
 """
 import re
 import os
+import sys
 import time
 import argparse
 import tempfile
@@ -36,6 +37,11 @@ except ImportError:
 from utils import get_supabase, log, scrape_start, scrape_end, polite_delay
 
 SCRAPER_NAME = 'jy_judges'
+
+# 整批被封鎖時提早收工（2026-11、12 月 GitHub runner 三次跑滿 90 分鐘被砍、一筆都沒存）：
+# 連續這麼多院 0 人，或超過總時限，就停止並以非 0 結束碼回報。已抓到的法院逐院入庫，不會跟著丟。
+MAX_CONSECUTIVE_FAILS = 4
+MAX_RUN_MINUTES = 60
 
 # ============================================================
 # 各法院法官名錄頁面 URL
@@ -104,10 +110,24 @@ _CJK_NAME = _re.compile(r'^[一-鿿]{2,4}$')
 TABLE_SKIP_WORDS = ('代理次序', '代理順序', '職務代理')
 
 
+def _has_roster_header(rows):
+    """表內有一列同時含『姓名』與『職務/職稱』→ 是名冊表頭（可能附帶代理次序欄）"""
+    for r in rows:
+        h = _WS.sub('', ''.join(str(c) for c in r if c))
+        if '姓名' in h and ('職務' in h or '職稱' in h):
+            return True
+    return False
+
+
 def _skip_table(rows):
-    """表內任一格含代理次序類關鍵詞 → 整張表不是名冊，跳過"""
+    """表內含代理次序類關鍵詞、且沒有名冊表頭 → 整張表是職務代理次序表，跳過。
+    2026-08-26 臺南地院名錄改版，名冊表多一欄「代理次序」（姓名欄在前），
+    舊規則整張跳過→9、10 月臺南 0 人。有『姓名＋職務』表頭就照常解析：
+    parse_roster_rows 取每列第一個姓名格，代理人姓名在後面欄位不會被誤取。"""
     joined = ''.join(''.join(str(c) for c in r if c) for r in rows)
-    return any(w in joined for w in TABLE_SKIP_WORDS)
+    if not any(w in joined for w in TABLE_SKIP_WORDS):
+        return False
+    return not _has_roster_header(rows)
 
 
 def _clean_name(cell):
@@ -130,6 +150,18 @@ def _clean_name(cell):
     return s
 
 
+def _name_in_column(cell):
+    """『姓名』欄裡的值：比 _clean_name 多放行「庭」結尾的三字姓名（黃毓庭）"""
+    nm = _clean_name(cell)
+    if nm:
+        return nm
+    s = _WS.sub('', cell or '')
+    if len(s) == 3 and s[-1] == '庭' and _CJK_NAME.match(s) \
+            and not any(b in s for b in NAME_BLACKLIST + ['簡易', '執行', '普通', '專業']):
+        return s
+    return None
+
+
 def _row_rank(cells):
     """從職稱欄找職稱：只認整格恰為職稱詞的 cell，預設『法官』。
     不可掃整列 join 文字——高院名冊的經歷欄常含「某地院候補法官」，
@@ -148,6 +180,8 @@ def parse_roster_rows(rows, court_name, default_division=None):
     """
     judges = []
     current_division = default_division
+    name_idx = header_len = rank_gap = None   # 表頭有獨立『姓名』欄時，直接取該欄
+    has_deputy = False             # 表頭有『代理次序』欄：姓名欄取不到就放棄，不掃後面的代理人
 
     for row in rows:
         if not row:
@@ -159,10 +193,30 @@ def parse_roster_rows(rows, court_name, default_division=None):
         # 表頭列
         if ('姓名' in joined and ('職稱' in joined or '庭別' in joined or '股別' in joined
                                   or '現辦' in joined or '承辦' in joined)):
+            heads = [_WS.sub('', c) for c in cells]
+            name_idx = heads.index('姓名') if heads.count('姓名') == 1 else None
+            header_len = len(cells)
+            rank_idx = next((i for i, h in enumerate(heads) if h in ('職務', '職稱')), None)
+            rank_gap = name_idx - rank_idx if None not in (name_idx, rank_idx) else None
+            has_deputy = any(w in ''.join(heads) for w in TABLE_SKIP_WORDS)
             continue
 
+        # 庭別、合議庭等欄常用 rowspan 合併，後續列前後都可能少格，不能直接用欄號：
+        # 以職稱格定位（姓名欄與職稱欄的相對距離固定），沒有職稱格才看整列格數相同的情況
+        col = -1
+        if rank_gap is not None:
+            rank_pos = next((i for i, c in enumerate(cells) if _WS.sub('', c) in RANK_WORDS), None)
+            if rank_pos is not None:
+                col = rank_pos + rank_gap
+        if col < 0 and name_idx is not None and len(cells) == header_len:
+            col = name_idx
+        in_col = 0 <= col < len(cells)
+        col_name = _name_in_column(cells[col]) if in_col else None
+
         # 更新庭別（cell 以『庭』『處』『股』結尾且短）
-        for c in cells:
+        for i, c in enumerate(cells):
+            if col_name and i == col:
+                continue
             cc = _WS.sub('', c)
             if 2 <= len(cc) <= 5 and (cc.endswith('庭') or cc.endswith('處')) \
                     and not any(b in cc for b in ['名', '別']):
@@ -170,12 +224,13 @@ def parse_roster_rows(rows, court_name, default_division=None):
                 break
 
         # 找姓名（取第一個通過的 cell）
-        name = None
-        for c in cells:
-            nm = _clean_name(c)
-            if nm:
-                name = nm
-                break
+        name = col_name
+        if not name and not (in_col and has_deputy):
+            for c in cells:
+                nm = _clean_name(c)
+                if nm:
+                    name = nm
+                    break
         if not name:
             continue
 
@@ -633,6 +688,7 @@ def scrape_html_judges(page, court_name, subdomain):
         log(f'  找到 {len(roster_links)} 個法官名錄頁面')
 
         visited = set()
+        pdf_jobs = []  # (庭別, PDF 網址)；頁面先走完再一起下載，避免下載佔掉換頁額度
 
         def harvest(rl, depth):
             """導航到名錄頁擷取；抓不到時展開該頁子名錄連結（depth 層，處理專區/入口型如台中地院）"""
@@ -668,18 +724,10 @@ def scrape_html_judges(page, court_name, subdomain):
                 pdf_url = find_pdf_on_page(page, base_url)
                 if pdf_url:
                     log(f'    {division}: PDF 名錄 {pdf_url[-40:]}')
-                    pp = download_pdf(page, pdf_url, court_name)
-                    if pp:
-                        got = parse_judge_pdf(pp, court_name)
-                        try:
-                            os.remove(pp)
-                        except Exception:
-                            pass
-                        if got:
-                            log(f'    {division}: {len(got)} 位法官（PDF）')
-                            judges.extend(got)
-                            polite_delay(1.5)
-                            return
+                    if pdf_url not in [u for _, u in pdf_jobs]:
+                        pdf_jobs.append((division, pdf_url))
+                    polite_delay(1.5)
+                    return
                 log(f'    {division}: 0 位')
                 dump_page_hint(page, f':{division}')
                 polite_delay(1.5)
@@ -688,6 +736,18 @@ def scrape_html_judges(page, court_name, subdomain):
 
         for rl in roster_links:
             harvest(rl, depth=3)
+
+        for division, pdf_url in pdf_jobs:
+            pp = download_pdf(page, pdf_url, court_name)
+            got = parse_judge_pdf(pp, court_name) if pp else []
+            if pp:
+                try:
+                    os.remove(pp)
+                except OSError:
+                    pass
+            log(f'    {division}: {len(got)} 位法官（PDF）')
+            judges.extend(got)
+            polite_delay(5)
 
     except Exception as e:
         log(f'  HTML 擷取錯誤: {e}')
@@ -775,6 +835,19 @@ def resolve_court_ids(sb, judges):
     return mapping
 
 
+def save_judges(sb, judges):
+    """單院入庫（逐院存，後面的法院卡住也不影響已抓到的）"""
+    court_map = resolve_court_ids(sb, judges)
+    for j in judges:
+        j['court_id'] = court_map.get(j['court_name'])
+    inserted = 0
+    for i in range(0, len(judges), 200):
+        result = sb.table('jy_judges').upsert(
+            judges[i:i + 200], on_conflict='name,court_name').execute()
+        inserted += len(result.data) if result.data else 0
+    return inserted
+
+
 def main():
     parser = argparse.ArgumentParser(description='司法院法官名冊爬蟲（PDF+HTML 雙模式）')
     parser.add_argument('--limit', type=int, default=None, help='限制爬取法院數量（測試用）')
@@ -786,15 +859,23 @@ def main():
 
     playwright_inst = None
     browser = None
-    all_judges = []
+    found = 0
+    inserted = 0
     failed_courts = []
+    abort_reason = None
+    t0 = time.time()
 
     try:
         log('=== 司法院法官名冊爬蟲啟動（PDF+HTML 雙模式）===')
 
         playwright_inst = sync_playwright().start()
         # 用真實瀏覽器（非 headless）避免司法院網站擋 bot
-        browser = playwright_inst.chromium.launch(headless=False, slow_mo=300)
+        browser = playwright_inst.chromium.launch(
+            headless=False, slow_mo=300,
+            # 視窗放到螢幕外（本機排程跑時不擋畫面）；關掉背景降速以免逾時
+            args=['--window-position=-32000,-32000',
+                  '--disable-backgrounding-occluded-windows',
+                  '--disable-renderer-backgrounding'])
         context = browser.new_context(
             user_agent='Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
                        'AppleWebKit/537.36 (KHTML, like Gecko) '
@@ -828,78 +909,75 @@ def main():
                 return scrape_html_judges(page, court_name, subdomain)
             return scrape_pdf_court(page, court_name, subdomain, paths)
 
+        def over_time():
+            return time.time() - t0 > MAX_RUN_MINUTES * 60
+
+        consecutive_fails = 0
         for court_name, (subdomain, mode, paths) in ordered:
+            if over_time():
+                abort_reason = f'超過總時限 {MAX_RUN_MINUTES} 分鐘'
+            elif consecutive_fails >= MAX_CONSECUTIVE_FAILS:
+                abort_reason = f'連續 {consecutive_fails} 院 0 人，研判來源 IP 被封鎖'
+            if abort_reason:
+                log(f'❌ 提早結束：{abort_reason}')
+                break
+
             log(f'\n--- {court_name} ({mode} 模式) ---')
+            judges = []
             try:
                 judges = scrape_one(court_name, subdomain, mode, paths)
                 log(f'  解析出 {len(judges)} 位法官')
-                if judges:
-                    all_judges.extend(judges)
-                else:
-                    failed_courts.append(court_name)
-                polite_delay(15)  # 院間冷卻，降低 WAF 累積封鎖
-
             except PlaywrightTimeout:
-                log(f'  ⚠ 超時，跳過')
-                failed_courts.append(court_name)
+                log('  ⚠ 超時，跳過')
             except Exception as e:
                 log(f'  ⚠ 錯誤: {e}')
+            if judges:
+                inserted += save_judges(sb, judges)
+                found += len(judges)
+                consecutive_fails = 0
+            else:
                 failed_courts.append(court_name)
-                continue
+                consecutive_fails += 1
+            polite_delay(15)  # 院間冷卻，降低 WAF 累積封鎖
 
         # 第二輪：對失敗法院冷卻後重試一次（封鎖窗口通常數分鐘會恢復）
-        if failed_courts:
+        if failed_courts and not abort_reason:
             retry_list = list(failed_courts)
             log(f'\n=== 冷卻 90s 後重試 {len(retry_list)} 個失敗法院 ===')
             time.sleep(90)
             for court_name in retry_list:
+                if over_time():
+                    log(f'⚠ 超過總時限 {MAX_RUN_MINUTES} 分鐘，不再重試')
+                    break
                 subdomain, mode, paths = COURT_PAGES[court_name]
                 log(f'\n--- [重試] {court_name} ({mode} 模式) ---')
                 try:
                     judges = scrape_one(court_name, subdomain, mode, paths)
                     log(f'  解析出 {len(judges)} 位法官')
                     if judges:
-                        all_judges.extend(judges)
+                        inserted += save_judges(sb, judges)
+                        found += len(judges)
                         failed_courts.remove(court_name)
                     polite_delay(15)
                 except Exception as e:
                     log(f'  ⚠ 重試仍失敗: {e}')
                     continue
 
-        # 儲存到 DB
-        log(f'\n=== 共 {len(all_judges)} 位法官，開始儲存 ===')
+        log(f'\n=== 共 {found} 位法官，已入庫 {inserted} 筆（{(time.time() - t0) / 60:.1f} 分）===')
+        notes = []
+        if abort_reason:
+            notes.append(f'提早結束：{abort_reason}')
         if failed_courts:
-            log(f'⚠ 失敗法院 ({len(failed_courts)}): {"、".join(failed_courts)}')
-
-        if all_judges:
-            # 解析 court_id
-            court_map = resolve_court_ids(sb, all_judges)
-            for j in all_judges:
-                j['court_id'] = court_map.get(j['court_name'])
-
-            # 批次 upsert
-            inserted = 0
-            batch_size = 200
-            for i in range(0, len(all_judges), batch_size):
-                batch = all_judges[i:i+batch_size]
-                result = sb.table('jy_judges').upsert(
-                    batch, on_conflict='name,court_name'
-                ).execute()
-                inserted += len(result.data) if result.data else 0
-                polite_delay(0.5)
-
-            log(f'儲存完成: {inserted} 筆')
-        else:
-            inserted = 0
-
-        err_note = None
-        if failed_courts:
-            err_note = f'部分法院失敗({len(failed_courts)}): {"、".join(failed_courts)}'[:500]
+            notes.append(f'部分法院失敗({len(failed_courts)}): {"、".join(failed_courts)}')
+            log(f'⚠ {notes[-1]}')
+        ok = found > 0 and not abort_reason
         scrape_end(sb, log_id,
-                   status='success' if all_judges else 'error',
-                   records_found=len(all_judges),
+                   status='success' if ok else 'error',
+                   records_found=found,
                    records_inserted=inserted,
-                   error_message=err_note)
+                   error_message='；'.join(notes)[:500] or None)
+        if not ok:
+            sys.exit(1)
 
         log('=== 爬蟲完成 ===')
 

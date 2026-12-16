@@ -1,8 +1,8 @@
-name: 司法院法官名冊（每月更新）
+name: 司法院法官名冊（手動備援）
 
 on:
-  schedule:
-    - cron: '0 19 7 * *'  # 每月 8 日台灣凌晨 3:00（各法院官網名錄，PDF+HTML 雙模式）
+  # 2026-12-16 起月更改由本機排程 jy-judges-monthly 跑（scripts/jy_judges_monthly.py）：
+  # GitHub runner 2026-11、12 月三次跑滿 90 分鐘、0 筆入庫，本機約 12 分鐘跑完。這裡只留手動。
   workflow_dispatch:
     inputs:
       limit:

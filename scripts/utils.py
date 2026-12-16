@@ -27,7 +27,7 @@ def get_supabase():
 def log(msg):
     """印出帶時間戳的訊息"""
     ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    print(f"[{ts}] {msg}")
+    print(f"[{ts}] {msg}", flush=True)  # CI 被砍時才看得到卡在哪
 
 
 def scrape_start(sb, scraper_name):
