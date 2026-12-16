@@ -2613,7 +2613,25 @@
         .aw-off td{color:var(--text-muted);}
         .aw-btn{font-size:0.76rem;padding:3px 10px;border-radius:6px;border:1px solid var(--border);background:var(--ghost-bg);color:var(--text);cursor:pointer;}
         .aw-btn.on{border-color:var(--blue);color:var(--blue);}
+        #tab-adwatch details.aw-ref{border-top:1px solid var(--border);margin-top:14px;padding-top:2px;}
+        #tab-adwatch details.aw-ref > summary{font-size:0.86rem;font-weight:600;color:var(--text);}
+        #tab-adwatch details.aw-ref > summary span{font-weight:400;color:var(--text-muted);font-size:0.76rem;margin-left:6px;}
+        .aw-num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;}
+        .aw-tbl th.aw-num{text-align:right;}
+        .aw-bar{height:4px;border-radius:2px;background:var(--ghost-bg);margin-top:3px;min-width:56px;}
+        .aw-bar i{display:block;height:100%;border-radius:2px;background:var(--blue);opacity:0.75;}
+        .aw-self td{background:color-mix(in srgb, var(--gold) 9%, transparent);}
       </style>
+      <!-- 喆律可以試什麼：候選與參考資料（mig 301；候選、案型、自家廣告組只有管理員讀得到，沒資料時整張卡不顯示） -->
+      <div class="card" id="awRefCard" style="margin-top:16px;display:none;">
+        <div class="card-title">喆律可以試什麼：候選與參考資料</div>
+        <div class="aw-note" id="awPlIntro"></div>
+        <div id="awPlTable" style="margin-top:10px;"></div>
+        <details class="aw-ref" id="awRef-topics"><summary>各案型對照 <span>喆律新客的成交、搜尋需求、對手有多擠</span></summary><div id="awRefTopics" style="margin-top:8px;"></div></details>
+        <details class="aw-ref" id="awRef-maps"><summary>Google 地圖 <span>各家評論數增加多快、誰在買贊助版位</span></summary><div id="awRefMaps" style="margin-top:8px;"></div></details>
+        <details class="aw-ref" id="awRef-own"><summary>喆律各廣告組 <span>每個好友多少錢、好友有多少約成</span></summary><div id="awRefOwn" style="margin-top:8px;"></div></details>
+        <details class="aw-ref" id="awRef-landing"><summary>對手怎麼接客 <span>落地頁第一步要客人做什麼、免費還是收費</span></summary><div id="awRefLanding" style="margin-top:8px;"></div></details>
+      </div>
       <div class="card" style="margin-top:16px;border:1px solid var(--gold);">
         <div class="card-title">&#128274; 各所廣告投放對照 <span style="font-size:0.7rem;color:var(--gold);border:1px solid var(--gold);border-radius:6px;padding:1px 6px;margin-left:6px;">admin</span></div>
         <div class="aw-note" id="awIntro">載入中…</div>
@@ -11842,7 +11860,7 @@ const STATIC_PAGE_SOURCES = {
   'zhelu/alumni': ['喆律校友 MOJ 刷新（每週一凌晨自動）'],
   'zhelu/law010': ['010 總表每日同步（lawyer-dashboard 管線）'],
   'zhelu/nlwatch': ['ip_watchlist 人工維護＋TIPO 年更自動重算'],
-  'zhelu/adwatch': ['Google 廣告透明度中心、Meta 廣告庫、LINE 官方帳號頁（免登入；建議每週，請 Claude「更新廣告分析」）', '喆律 Google Ads 競價分析與自家廣告單價（要用雷皓明律師的登入；建議每月）→ ad_watch_* 表（mig 297，只增不改）'],
+  'zhelu/adwatch': ['Google 廣告透明度中心、Meta 廣告庫、LINE 官方帳號頁、Google 地圖評論數（免登入；每週一由本機排程自動更新）', '喆律 Google Ads 競價分析與自家廣告單價（要用雷皓明律師的登入；建議每月）→ ad_watch_* 表（mig 297，只增不改）', '「喆律可以試什麼」的候選與參考表：喆律各案型成交、Search Console 搜尋量、各廣告組、對手落地頁（mig 301；請 Claude「更新廣告分析」時重算，候選內容是人工整理）'],
   'zhelu/fieldnotes': ['雷皓明拜訪各所律師的口述＋北所面試筆記彙整 → Claude 依 docs/field-notes 規格寫入 firm_field_notes／facts（mig 196–204）', '面向概述 field_note_overviews（mig 205–206，Claude 撰寫、雷核定）＋面試筆記市場帶 interview_market_bands（mig 200–201）'],
   'zhelu/salary': ['Lawsnote JobBoard《2023 台灣律師職涯市場報告》種子（labor_comp_series，mig 247，一次性手動）', '站內名冊／裁判書年資（labor_seniority_dist、lawyer_cohort_retention 即時 RPC）', '面試筆記市場帶 interview_market_bands（admin，隨月更增量同步換版）'],
   'judge/judge-changes': ['FJUD 職務法庭裁判（手動・月增量極低）', '監察院彈劾案文 CyBsBox（手動）', '司法院法官評鑑決議書（手動・judge_evaluations.py）'],
@@ -19382,10 +19400,10 @@ function fnRenderModal(C, firmName) {
 let _awLoaded = false, _awData = null;
 const _awOpen = {};
 const AW_STATUS = { active: '查得到在投', code_only: '官網有廣告碼、查不到在投', none: '沒查到付費廣告', unchecked: '還沒查' };
-const AW_KIND = { domain: '網域', google_advertiser: 'Google 廣告主', fb_page: '臉書粉專', line_oa: 'LINE 官方帳號' };
+const AW_KIND = { domain: '網域', google_advertiser: 'Google 廣告主', fb_page: '臉書粉專', line_oa: 'LINE 官方帳號', gmaps: 'Google 地圖商家' };
 const AW_CH = { google_search: 'Google 搜尋廣告', meta: 'Meta 廣告', line: 'LINE 廣告', other: '其他' };
 const AW_CONF = { mid: '中', low: '低' };
-const AW_METRIC = { creatives_total: '列得出的素材數', creatives_running_7d: '近 7 天在放送', active_ads: '投放中則數', friends: '好友數', impression_share_period: '期間曝光比重（%）' };
+const AW_METRIC = { creatives_total: '列得出的素材數', creatives_running_7d: '近 7 天在放送', active_ads: '投放中則數', friends: '好友數', impression_share_period: '期間曝光比重（%）', reviews: '評論數', rating: '評分', sponsored: '贊助版位（1＝有看到）' };
 // 各來源建議多久更新一次（天）。「上次更新」由 ad_watch_obs.created_at／benchmarks.as_of 算，不寫死。
 const AW_SOURCES = [
   { key: 'meta_library', label: 'Meta 廣告庫', what: '每個粉專當天投放中的廣告則數、每一則的文案與開始日', every: 7, login: '不用',
@@ -19394,6 +19412,10 @@ const AW_SOURCES = [
     why: '看得到歷史素材，但「現在在跑幾則」只有當下看得到。' },
   { key: 'line_page', label: 'LINE 官方帳號頁', what: '好友數', every: 7, login: '不用',
     why: '多數廣告最後都導到 LINE，好友數每週增加多少是成效最直接的訊號。' },
+  { key: 'google_maps', label: 'Google 地圖', what: '各家各分所的評分、評論數，搜尋時誰出現在贊助版位', every: 7, login: '不用',
+    why: '評論數每週增加多少看得出誰在衝評論；贊助版位只有當下看得到。' },
+  { key: 'topics', label: '喆律各案型成交與搜尋需求', what: '各案型對照表裡喆律的場次、委任比例、每場已收，以及 Search Console 的搜尋量', every: 31, login: '不用（對 Claude 說「更新廣告分析」）',
+    why: '每場已收要等諮詢後滿 120 天才算得準，變動慢，每月重算一次就夠。' },
   { key: 'auction_insights', label: '喆律 Google Ads 競價分析', what: '對手在我們出現的搜尋上的每月曝光比重', every: 31, login: '要雷皓明律師的登入',
     why: 'Google 以月為單位給數字；每月初補上個月。' },
   { key: 'benchmarks', label: '喆律自己的廣告單價', what: '估對手花費用的每次曝光成本、每個名單成本', every: 92, login: '要雷皓明律師的登入',
@@ -19416,13 +19438,17 @@ async function loadAdWatchOnce() {
   _awLoaded = true;
   const intro = document.getElementById('awIntro');
   try {
-    const [firms, assets, obs, ests, bench, creatives] = await Promise.all([
+    const [firms, assets, obs, ests, bench, creatives, plays, topics, own, landing] = await Promise.all([
       awFetchAll('ad_watch_firms', 'sort'),
       awFetchAll('ad_watch_assets', 'id'),
       awFetchAll('ad_watch_obs', 'id'),
       awFetchAll('ad_watch_estimates', 'id'),
       awFetchAll('ad_watch_benchmarks', 'sort').catch(() => []),
       awFetchAll('ad_watch_creatives', 'id').catch(() => []),
+      awFetchAll('ad_watch_plays', 'sort').catch(() => []),
+      awFetchAll('ad_watch_topics', 'sort').catch(() => []),
+      awFetchAll('ad_watch_own_groups', 'id').catch(() => []),
+      awFetchAll('ad_watch_landing', 'id').catch(() => []),
     ]);
     if (!firms.length) { intro.textContent = '還沒有資料（或這個帳號沒有權限）。'; _awLoaded = false; return; }
     const names = firms.map(f => f.firm);
@@ -19432,7 +19458,7 @@ async function loadAdWatchOnce() {
     ]);
     const facts = {};
     (fq.data || []).forEach(r => { facts[r.firm] = r; });
-    _awData = { firms, assets, obs, ests, bench, creatives, facts, typeTotal: cq.count || null };
+    _awData = { firms, assets, obs, ests, bench, creatives, plays, topics, own, landing, facts, typeTotal: cq.count || null };
     awRenderAll();
   } catch (e) {
     _awLoaded = false;
@@ -19477,7 +19503,7 @@ function awToggle(i) {
   _awOpen[f.firm] = !_awOpen[f.firm];
   awRenderTable();
 }
-function awRenderAll() { awRenderTable(); awRenderCreatives(); awRenderIs(); awRenderEst(); awRenderSources(); }
+function awRenderAll() { awRenderRefs(); awRenderTable(); awRenderCreatives(); awRenderIs(); awRenderEst(); awRenderSources(); }
 function awDetailHtml(w) {
   const d = _awData;
   const assets = d.assets.filter(a => a.firm === w.firm);
@@ -19555,6 +19581,244 @@ function awRenderTable() {
   if (list('unchecked').length) parts.push(`<strong>還沒查（${list('unchecked').length} 家）</strong>：` + list('unchecked').map(f => firmLink(f.firm, '', escHtml(awFirmShort(f.firm))) + (f.note ? '——' + escHtml(f.note) : '')).join('；'));
   parts.push('Google 欄是素材數、Meta 欄是當天投放中的則數，都不是花費。Meta 只看得到查詢當天還在跑的廣告。');
   document.getElementById('awTableNote').innerHTML = parts.map(p => `<div>${p}</div>`).join('');
+}
+// --- 喆律可以試什麼：候選與參考資料（mig 301）---
+// plays（候選）、topics（各案型對照）、own_groups（喆律各廣告組）只有管理員讀得到；landing 與地圖觀察（ad_watch_obs 的 google_maps）檢視者也讀得到。
+// 內容全部來自表；喆律各案型的數字由 ~/.claude/tools/ad-watch/topics_refresh.sql 重算。
+const AW_REF = { topics: '各案型對照', maps: 'Google 地圖', own: '喆律各廣告組', landing: '對手怎麼接客', creatives: '對手素材' };
+const AW_OWN_BLOCK = { recent12: '近 12 個月', y2024: '2024 年（那一年買過詐欺字，放在一起比）' };
+const _awPlOpen = {};
+function awPlToggle(k) { _awPlOpen[k] = !_awPlOpen[k]; awRenderPlays(); }
+function awRefOpen(k) {
+  const el = document.getElementById(k === 'creatives' ? 'awCrMatrix' : 'awRef-' + k);
+  if (!el) return;
+  if (el.tagName === 'DETAILS') el.open = true;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function awWan(v) { return v == null ? '—' : (Number(v) / 10000).toFixed(1) + ' 萬'; }
+function awInt(v) { return v == null ? '—' : Math.round(Number(v)).toLocaleString(); }
+function awBar(v, max) { return v != null && max > 0 ? `<div class="aw-bar"><i style="width:${Math.max(2, Math.round(100 * Number(v) / max))}%"></i></div>` : ''; }
+function awDayDiff(a, b) { return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000); }
+// 地圖觀察：一家一個分所一列，取最早與最新的評論數
+function awMapsRows() {
+  const m = new Map();
+  _awData.obs.forEach(o => {
+    if (o.source !== 'google_maps') return;
+    const k = o.firm + '\u0001' + (o.scope || '');
+    if (!m.has(k)) m.set(k, { firm: o.firm, scope: o.scope || '', reviews: [], rating: [], sponsored: [] });
+    const r = m.get(k);
+    if (r[o.metric]) r[o.metric].push(o);
+  });
+  const byDate = (a, b) => (a.obs_date < b.obs_date ? -1 : a.obs_date > b.obs_date ? 1 : 0);
+  return Array.from(m.values()).map(r => {
+    r.reviews.sort(byDate); r.rating.sort(byDate); r.sponsored.sort(byDate);
+    r.first = r.reviews[0]; r.last = r.reviews[r.reviews.length - 1];
+    r.days = r.first && r.last && r.first !== r.last ? awDayDiff(r.first.obs_date, r.last.obs_date) : 0;
+    r.delta = r.days ? Number(r.last.value) - Number(r.first.value) : null;
+    r.perMonth = r.days ? r.delta * 30 / r.days : null;
+    return r;
+  });
+}
+function awRenderRefs() {
+  const d = _awData;
+  const card = document.getElementById('awRefCard');
+  const maps = awMapsRows();
+  const any = d.plays.length || d.topics.length || d.own.length || d.landing.length || maps.length;
+  card.style.display = any ? '' : 'none';
+  if (!any) return;
+  awRenderPlays(); awRenderTopics(); awRenderMaps(maps); awRenderOwn(); awRenderLanding();
+}
+function awRenderPlays() {
+  const d = _awData;
+  const box = document.getElementById('awPlTable'), intro = document.getElementById('awPlIntro');
+  if (!d.plays.length) {
+    box.innerHTML = '';
+    intro.textContent = '候選清單與各案型對照含喆律自己的成交與廣告數字，只有管理員看得到；下面是對手那一側的參考資料。';
+    return;
+  }
+  const rows = d.plays.slice().sort((a, b) => a.sort - b.sort);
+  const nTry = rows.filter(p => p.verdict === 'try').length;
+  const asOf = rows.map(p => p.as_of).sort().pop();
+  const undecided = rows.every(p => p.status === '還沒決定');
+  intro.innerHTML = `判斷「哪些廣告方式值得試」要看的資料都放在這一塊。上面是候選：<strong>${nTry}</strong> 項建議試、<strong>${rows.length - nTry}</strong> 項建議先不要${undecided ? '，都還沒決定' : ''}（${escHtml(asOf)} 整理）。` +
+    '下面四張表是依據，點每一項最右邊的連結會跳到對應的表；點一列看怎麼做、還有哪些事不知道。金額與比例是喆律自己的數字，只有管理員看得到。';
+  box.innerHTML = `<div class="table-wrap"><table class="aw-tbl">
+    <thead><tr><th>判斷</th><th>試什麼</th><th>依據</th><th>門檻<div class="aw-sub" style="font-weight:400;">花到多少算打平、看什麼數字</div></th><th>參考資料</th></tr></thead>
+    <tbody>${rows.map(p => {
+      const open = !!_awPlOpen[p.key];
+      const tag = p.verdict === 'try'
+        ? '<span class="aw-tag" style="color:var(--green);border-color:var(--green);">建議試</span>'
+        : '<span class="aw-tag">先不要</span>';
+      const refs = awCrSplit(String(p.refs || '').replace(/,/g, '、')).filter(k => AW_REF[k])
+        .map(k => `<div><a href="#" onclick="event.stopPropagation();awRefOpen('${k}');return false;">${AW_REF[k]}</a></div>`).join('');
+      return `<tr class="aw-row" onclick="awPlToggle('${escHtml(p.key)}')" title="點一下看怎麼做、還不知道的事">
+        <td style="white-space:nowrap;"><span style="color:var(--text-muted);font-size:0.7rem;">${open ? '▼' : '▶'}</span> ${tag}${p.status && p.status !== '還沒決定' ? `<div class="aw-sub">${escHtml(p.status)}</div>` : ''}</td>
+        <td style="min-width:170px;"><strong>${escHtml(p.title)}</strong></td>
+        <td style="min-width:320px;">${escHtml(p.why || '')}</td>
+        <td style="min-width:220px;">${escHtml(p.bar || '—')}</td>
+        <td class="aw-note" style="white-space:nowrap;">${refs || '—'}</td>
+      </tr>` + (open ? `<tr class="aw-detail"><td colspan="5"><div class="aw-dgrid">
+        <div><div class="aw-dh">怎麼做</div>${escHtml(p.how || '—')}</div>
+        <div><div class="aw-dh">還不知道的事、這個判斷的限制</div>${escHtml(p.unknown || '—')}</div>
+      </div></td></tr>` : '');
+    }).join('')}</tbody></table></div>`;
+}
+function awRenderTopics() {
+  const d = _awData;
+  const wrap = document.getElementById('awRef-topics'), box = document.getElementById('awRefTopics');
+  if (!d.topics.length) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  const cr = d.creatives || [];
+  const run = cr.filter(c => c.running);
+  const ref = cr.map(c => c.last_seen).sort().pop();
+  const rows = d.topics.slice().sort((a, b) => a.sort - b.sort);
+  const comp = t => {
+    const list = run.filter(c => (t.creative_topics || []).includes(c.topic));
+    return {
+      n: list.length,
+      firms: Array.from(new Set(list.map(c => c.firm))),
+      old: list.filter(c => c.first_shown && ref && awDayDiff(c.first_shown, ref) > 60).length,
+    };
+  };
+  const comps = rows.map(comp);
+  const maxRev = Math.max(0, ...rows.filter(t => !t.parent).map(t => Number(t.zl_rev_per_session) || 0));
+  const maxComp = Math.max(1, ...comps.map(c => c.n));
+  const nTracked = d.firms.filter(f => !f.is_self).length;
+  const base = rows.find(t => !t.parent && t.zl_period);
+  const gscPeriod = (rows.find(t => t.gsc_period) || {}).gsc_period || '';
+  const mut = 'style="color:var(--text-muted);"';
+  box.innerHTML = `<div class="table-wrap"><table class="aw-tbl">
+    <thead><tr><th>案型</th>
+      <th class="aw-num">新客第一場<div class="aw-sub" style="font-weight:400;">場次</div></th>
+      <th class="aw-num">委任比例</th>
+      <th class="aw-num">每場已收</th>
+      <th class="aw-num">約成一場最多花<div class="aw-sub" style="font-weight:400;">打平線，粗估</div></th>
+      <th class="aw-num">想找律師的搜尋<div class="aw-sub" style="font-weight:400;">每月曝光</div></th>
+      <th class="aw-num">全部相關搜尋<div class="aw-sub" style="font-weight:400;">每月曝光</div></th>
+      <th>對手在跑的素材</th></tr></thead>
+    <tbody>${rows.map((t, i) => {
+      const c = comps[i];
+      const name = t.parent
+        ? `<span ${mut}>└</span> ${escHtml(t.topic)}`
+        : `<strong>${escHtml(t.topic)}</strong>`;
+      const zl = t.parent
+        ? `<td colspan="3" class="aw-num" ${mut}>${t.zl_signed != null ? `已委任 <strong style="color:var(--text);">${awInt(t.zl_signed)}</strong> 件，每件已收 <strong style="color:var(--text);">${awWan(t.zl_rev_per_signed)}</strong>` : '—'}</td><td class="aw-num" ${mut}>—</td>`
+        : `<td class="aw-num">${awInt(t.zl_sessions)}</td>
+           <td class="aw-num">${t.zl_sign_pct != null ? Number(t.zl_sign_pct).toFixed(0) + '%' : '—'}</td>
+           <td class="aw-num"><strong>${awWan(t.zl_rev_per_session)}</strong>${awBar(t.zl_rev_per_session, maxRev)}</td>
+           <td class="aw-num">${t.breakeven != null ? awWan(t.breakeven) : '—'}</td>`;
+      const intent = t.gsc_intent_impr != null
+        ? `${awInt(t.gsc_intent_impr)}<div class="aw-sub">我們拿到 ${awInt(t.gsc_intent_clicks)} 次點擊</div>` : `<span ${mut}>—</span>`;
+      const all = t.gsc_all_impr != null
+        ? `${awInt(t.gsc_all_impr)}${t.gsc_pos != null ? `<div class="aw-sub">平均排第 ${Number(t.gsc_pos).toFixed(0)} 名</div>` : ''}` : `<span ${mut}>—</span>`;
+      const compHtml = c.n
+        ? `<strong>${c.n}</strong> 則・${c.firms.length} 家${awBar(Math.min(c.n, maxComp), maxComp)}<div class="aw-sub">${c.old ? `其中 ${c.old} 則跑超過 60 天・` : ''}${c.firms.map(f => escHtml(awFirmShort(f))).join('、')}</div>`
+        : `<span ${mut}>沒有在跑的</span>`;
+      return `<tr>
+        <td style="min-width:190px;">${name}${t.note ? `<div class="aw-sub">${escHtml(t.note)}</div>` : ''}</td>
+        ${zl}
+        <td class="aw-num" title="${escHtml(t.gsc_top ? '代表的查詢字：' + t.gsc_top : '')}">${intent}</td>
+        <td class="aw-num">${all}</td>
+        <td style="min-width:190px;">${compHtml}</td></tr>`;
+    }).join('')}</tbody></table></div>
+    <div class="aw-note" style="margin-top:8px;">
+      <div><strong>喆律這三欄</strong>：只算新客的第一場諮詢${base ? `，諮詢日 ${escHtml(base.zl_period)}` : ''}（取到 120 天前為止，每一場的收款才算得完整）。委任比例＝諮詢後 90 天內委任；每場已收＝這一場諮詢後 120 天內收到的錢除以場次，含諮詢費、沒委任的也算進分母。</div>
+      <div><strong>打平線</strong>：先前逐件對過辦案成本，全部新客平均約成一場的廣告成本在 14,000 元以內才不賠；各案型照每場已收的比例放大或縮小，是粗估。</div>
+      <div><strong>刑事底下的細類</strong>：沒委任的諮詢沒有登記罪名，所以只有「已委任幾件、每件已收多少」，算不出各罪名的委任比例；罪名是用案由欄的關鍵字歸的。</div>
+      <div><strong>搜尋</strong>：喆律七個品牌站 ${escHtml(gscPeriod)} 的 Search Console 月平均，只看得到我們有排名的字，排名差的案型會被低估。「想找律師的搜尋」＝查詢字含律師、諮詢、事務所、推薦、委任；滑鼠停在數字上看代表的查詢字。</div>
+      <div><strong>對手素材</strong>：只算追蹤的 ${nTracked} 家還在跑的素材${ref ? `（${escHtml(ref)} 查的）` : ''}；跑超過 60 天還沒停的，通常代表對手覺得有效。則數不是花費。</div>
+    </div>`;
+}
+function awRenderMaps(rowsAll) {
+  const d = _awData;
+  const wrap = document.getElementById('awRef-maps'), box = document.getElementById('awRefMaps');
+  const rows = rowsAll.filter(r => r.last);
+  if (!rows.length) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  const self = {}; d.firms.forEach(f => { self[f.firm] = f.is_self; });
+  rows.sort((a, b) => ((b.perMonth == null ? -1e9 : b.perMonth) - (a.perMonth == null ? -1e9 : a.perMonth)) || (Number(b.last.value) - Number(a.last.value)));
+  const maxPm = Math.max(1, ...rows.map(r => r.perMonth || 0));
+  const withDelta = rows.filter(r => r.delta != null);
+  const top = withDelta[0];
+  const mine = withDelta.filter(r => self[r.firm]).sort((a, b) => Number(b.last.value) - Number(a.last.value))[0];
+  const lead = top && mine
+    ? `<div class="aw-note" style="margin-bottom:8px;">${escHtml(awFirmShort(mine.firm))}${escHtml(mine.scope)} ${mine.days} 天多了 <strong>${awInt(mine.delta)}</strong> 則（平均每月 ${mine.perMonth.toFixed(1)} 則）；增加最快的是${escHtml(awFirmShort(top.firm))}${escHtml(top.scope)}，多了 <strong>${awInt(top.delta)}</strong> 則（平均每月 ${top.perMonth.toFixed(1)} 則）。</div>` : '';
+  const spons = rowsAll.flatMap(r => r.sponsored).sort((a, b) => (a.obs_date < b.obs_date ? 1 : -1));
+  box.innerHTML = lead + `<div class="table-wrap" style="max-height:62vh;overflow-y:auto;"><table class="aw-tbl">
+    <thead><tr><th>事務所</th><th>分所</th><th class="aw-num">評分</th><th class="aw-num">評論數</th><th>從第一次記錄到現在</th><th class="aw-num">平均每月增加</th><th>贊助版位</th></tr></thead>
+    <tbody>${rows.map(r => {
+      const rating = r.rating[r.rating.length - 1];
+      const sp = r.sponsored[r.sponsored.length - 1];
+      const since = r.delta != null
+        ? `${escHtml(r.first.obs_date)} 是 ${awInt(r.first.value)} 則，${r.delta === 0 ? '沒變' : (r.delta > 0 ? '多 ' : '少 ') + awInt(Math.abs(r.delta)) + ' 則'}`
+        : '<span style="color:var(--text-muted);">只有一次記錄</span>';
+      return `<tr class="${self[r.firm] ? 'aw-self' : ''}">
+        <td style="white-space:nowrap;">${escHtml(awFirmShort(r.firm))}${self[r.firm] ? ' <span class="aw-tag">對照</span>' : ''}</td>
+        <td style="white-space:nowrap;">${escHtml(r.scope || '—')}</td>
+        <td class="aw-num">${rating ? Number(rating.value).toFixed(1) : '—'}</td>
+        <td class="aw-num"><strong>${awInt(r.last.value)}</strong><div class="aw-sub">${escHtml(r.last.obs_date)}</div></td>
+        <td style="white-space:nowrap;">${since}</td>
+        <td class="aw-num">${r.perMonth != null ? r.perMonth.toFixed(1) + ' 則' + awBar(Math.max(0, r.perMonth), maxPm) : '—'}</td>
+        <td>${sp && Number(sp.value) > 0 ? '<span class="aw-tag" style="color:var(--orange);border-color:var(--orange);">有看到</span>' : '<span style="color:var(--text-muted);">—</span>'}</td></tr>`;
+    }).join('')}</tbody></table></div>` +
+    (spons.length ? `<div class="aw-note" style="margin-top:8px;"><strong>贊助版位觀察</strong>${spons.map(o => `<div>${escHtml(o.obs_date)}・${escHtml(awFirmShort(o.firm))}${o.scope ? '（' + escHtml(o.scope) + '）' : ''}：${escHtml(o.note || (Number(o.value) > 0 ? '有看到' : '沒看到'))}</div>`).join('')}</div>` : '') +
+    `<div class="aw-note" style="margin-top:6px;">評論增加得快，可能是主動請客戶留的，不等於案量大；評論內容還沒讀。贊助版位是輪流出現的，同一個搜尋每次看到的不一定一樣，「沒看到」不代表沒買。</div>`;
+}
+function awRenderOwn() {
+  const d = _awData;
+  const wrap = document.getElementById('awRef-own'), box = document.getElementById('awRefOwn');
+  if (!d.own.length) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  const blocks = Array.from(new Set(d.own.map(r => r.block)));
+  const conv = r => (r.friends && r.sessions != null ? 100 * Number(r.sessions) / Number(r.friends) : null);
+  box.innerHTML = blocks.map(b => {
+    const rows = d.own.filter(r => r.block === b).sort((x, y) => ((conv(y) == null ? -1 : conv(y)) - (conv(x) == null ? -1 : conv(x))) || (x.sort - y.sort));
+    const maxConv = Math.max(1, ...rows.map(r => conv(r) || 0));
+    const period = (rows.find(r => r.period) || {}).period || '';
+    return `<div class="aw-dh" style="margin-top:6px;">${escHtml(AW_OWN_BLOCK[b] || b)}${period ? `<span class="aw-sub" style="font-weight:400;margin-left:6px;">${escHtml(period)}</span>` : ''}</div>
+      <div class="table-wrap"><table class="aw-tbl">
+      <thead><tr><th>廣告組</th><th class="aw-num">花費</th><th class="aw-num">帶進好友</th><th class="aw-num">每個好友</th><th class="aw-num">約成場次</th><th class="aw-num">好友有多少約成</th><th class="aw-num">每場約成的廣告成本</th><th>備註</th></tr></thead>
+      <tbody>${rows.map(r => {
+        const cv = conv(r);
+        const perF = r.spend != null && r.friends ? Number(r.spend) / Number(r.friends) : null;
+        const perS = r.spend != null && r.sessions ? Number(r.spend) / Number(r.sessions) : null;
+        const extra = [r.signed != null ? `成案 ${awInt(r.signed)} 件` : '', r.collected != null ? `已收 ${awWan(r.collected)}` : '', r.note || ''].filter(Boolean).join('；');
+        return `<tr><td style="white-space:nowrap;">${escHtml(r.label)}</td>
+          <td class="aw-num">${r.spend != null ? awWan(r.spend) : '—'}</td>
+          <td class="aw-num">${awInt(r.friends)}</td>
+          <td class="aw-num">${perF != null ? awInt(perF) + ' 元' : '—'}</td>
+          <td class="aw-num">${awInt(r.sessions)}</td>
+          <td class="aw-num">${cv != null ? `<strong>${cv.toFixed(1)}%</strong>` + awBar(cv, maxConv) : '—'}</td>
+          <td class="aw-num">${perS != null ? awInt(perS) + ' 元' : '—'}</td>
+          <td style="min-width:240px;color:var(--text-muted);">${escHtml(extra)}</td></tr>`;
+      }).join('')}</tbody></table></div>`;
+  }).join('') +
+    '<div class="aw-note" style="margin-top:8px;">好友與約成場次用各 LINE 帳號的每月新好友與約成場次（一個廣告組一個分身帳號）；花費是各組的廣告費。約成月份和加好友月份會有落差，短期間的比例會跳動，看整段比較準。全部新客平均約成一場的廣告成本在 14,000 元以內才不賠。</div>';
+}
+function awRenderLanding() {
+  const d = _awData;
+  const wrap = document.getElementById('awRef-landing'), box = document.getElementById('awRefLanding');
+  if (!d.landing.length) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  const order = {}; d.firms.forEach(f => { order[f.firm] = f.sort; });
+  const rows = d.landing.slice().sort((a, b) => ((order[a.firm] || 0) - (order[b.firm] || 0)) || (a.sort - b.sort));
+  const free = rows.filter(r => /免費/.test(r.fee_claim || '') && !/^(不寫|沒有|首頁沒有)/.test(r.fee_claim || '')).length;
+  const checked = rows.map(r => r.checked_on).filter(Boolean).sort().pop();
+  let prev = null;
+  box.innerHTML = `<div class="aw-note" style="margin-bottom:8px;">讀了在投廣告那幾家的 <strong>${rows.length}</strong> 個網域首頁${checked ? `（${escHtml(checked)}）` : ''}：<strong>${free}</strong> 個把「免費」寫在第一步，幾乎都導到 LINE。只讀公開頁面，沒有假裝客戶去問。</div>
+    <div class="table-wrap" style="max-height:62vh;overflow-y:auto;"><table class="aw-tbl">
+    <thead><tr><th>事務所</th><th>網域</th><th>第一步要客人做什麼</th><th>免費還是收費</th><th>導到哪個 LINE</th><th>把什麼當成效</th><th>特別的地方</th></tr></thead>
+    <tbody>${rows.map(r => {
+      const firmCell = r.firm !== prev ? escHtml(awFirmShort(r.firm)) : '';
+      prev = r.firm;
+      return `<tr><td style="white-space:nowrap;">${firmCell}</td>
+        <td style="white-space:nowrap;">${escHtml(r.domain)}${r.role ? `<div class="aw-sub">${escHtml(r.role)}</div>` : ''}</td>
+        <td style="min-width:170px;">${escHtml(r.entry || '—')}</td>
+        <td style="min-width:190px;">${escHtml(r.fee_claim || '—')}</td>
+        <td style="min-width:120px;">${escHtml(r.line_account || '—')}</td>
+        <td style="min-width:190px;color:var(--text-muted);">${escHtml(r.tracking || '—')}</td>
+        <td style="min-width:220px;">${escHtml(r.standout || '—')}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
 }
 // --- 素材與主打字（ad_watch_creatives，mig 299；每一則廣告一列）---
 // 對手實際買哪些關鍵字沒有公開來源：keywords 欄是從 Google 文字廣告的標題與顯示網址推回去的，Meta 不買字所以是空的。
@@ -19755,6 +20019,7 @@ function awRenderSources() {
   const last = {};
   d.obs.forEach(o => { const t = String(o.created_at || o.obs_date).slice(0, 10); if (!last[o.source] || last[o.source] < t) last[o.source] = t; });
   d.bench.forEach(b => { if (!last.benchmarks || last.benchmarks < b.as_of) last.benchmarks = b.as_of; });
+  (d.topics || []).forEach(t => { if (!last.topics || last.topics < t.as_of) last.topics = t.as_of; });
   const today = new Date();
   const days = t => Math.floor((today - new Date(t + 'T00:00:00')) / 86400000);
   document.getElementById('awSources').innerHTML = `<div class="table-wrap"><table class="aw-tbl">

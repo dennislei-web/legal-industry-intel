@@ -52,7 +52,12 @@
   （`.git/info/exclude`），用 `supabase db query --linked -f` 套用。
   `ad_watch_creatives`（migration 299）＝每一則廣告一列（標題、內文、導向、案型、訴求、推測關鍵字；`is_intel_viewer()` 可讀），
   頁面「投什麼素材、主打哪些字」區塊用它；`keywords` 欄是從 Google 文字廣告標題推回去的**推測**。
-  免登入三個來源由本機排程 `ad-watch-weekly`（每週一 10:00）照 `~/.claude/skills/ad-watch-weekly/SKILL.md` 更新。
+  免登入來源由本機排程 `ad-watch-weekly`（每週一 10:00）照 `~/.claude/skills/ad-watch-weekly/SKILL.md` 更新。
+  `ad_watch_plays` / `ad_watch_topics` / `ad_watch_own_groups` / `ad_watch_landing`（migration 301）＝頁面最上方「喆律可以試什麼：候選與參考資料」
+  那張卡（`awRenderRefs()`）。前三張含喆律自家成交與廣告數字，只有 `is_intel_admin()`；`ad_watch_landing`（對手落地頁怎麼接客）`is_intel_viewer()`。
+  Google 地圖評論數、評分、贊助版位存在 `ad_watch_obs`（source=`google_maps`，scope＝分所），商家全名存在 `ad_watch_assets`（kind=`gmaps`）。
+  `ad_watch_topics` 的喆律欄位（場次、委任比例、每場已收、打平線）用 `~/.claude/tools/ad-watch/topics_refresh.sql` 重算（滾動 365 天、每場都滿 120 天）；
+  Search Console 欄與 `ad_watch_plays` 的文字是人工整理，不會自動更新。「對手在跑的素材」欄由前端拿 `creative_topics` 對 `ad_watch_creatives` 現算。
 
 ## 律師異動追蹤（工作流動）
 
