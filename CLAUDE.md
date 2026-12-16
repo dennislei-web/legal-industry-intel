@@ -50,6 +50,9 @@
   `ad_watch_obs` **只增不改**：每次更新插入新日期的列，頁面自己比對前一次；指標用語（source／metric／scope）寫在 297 檔頭，
   scope 沒有就存空字串。頁面文字與數字全部來自表，前端不寫死。**資料一律不進 git**：種子與之後每次更新的 SQL 只存本機
   （`.git/info/exclude`），用 `supabase db query --linked -f` 套用。
+  `ad_watch_creatives`（migration 299）＝每一則廣告一列（標題、內文、導向、案型、訴求、推測關鍵字；`is_intel_viewer()` 可讀），
+  頁面「投什麼素材、主打哪些字」區塊用它；`keywords` 欄是從 Google 文字廣告標題推回去的**推測**。
+  免登入三個來源由本機排程 `ad-watch-weekly`（每週一 10:00）照 `~/.claude/skills/ad-watch-weekly/SKILL.md` 更新。
 
 ## 律師異動追蹤（工作流動）
 

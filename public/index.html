@@ -2606,6 +2606,13 @@
         .aw-note{font-size:0.76rem;color:var(--text-muted);line-height:1.75;}
         .aw-note a, .aw-dgrid a{color:var(--blue);text-decoration:none;}
         #tab-adwatch details > summary{cursor:pointer;font-size:0.78rem;color:var(--text-muted);margin-top:10px;}
+        .aw-mx td, .aw-mx th{text-align:center;white-space:nowrap;padding-top:3px;padding-bottom:3px;}
+        .aw-mx td:first-child, .aw-mx th:first-child, .aw-mx td:nth-child(2), .aw-mx th:nth-child(2){text-align:left;}
+        .aw-mx td.aw-mxc{font-variant-numeric:tabular-nums;min-width:46px;}
+        .aw-chip{display:inline-block;font-size:0.72rem;border-radius:10px;padding:1px 8px;margin:0 4px 4px 0;background:var(--ghost-bg);border:1px solid var(--border);white-space:nowrap;}
+        .aw-off td{color:var(--text-muted);}
+        .aw-btn{font-size:0.76rem;padding:3px 10px;border-radius:6px;border:1px solid var(--border);background:var(--ghost-bg);color:var(--text);cursor:pointer;}
+        .aw-btn.on{border-color:var(--blue);color:var(--blue);}
       </style>
       <div class="card" style="margin-top:16px;border:1px solid var(--gold);">
         <div class="card-title">&#128274; 各所廣告投放對照 <span style="font-size:0.7rem;color:var(--gold);border:1px solid var(--gold);border-radius:6px;padding:1px 6px;margin-left:6px;">admin</span></div>
@@ -2613,6 +2620,13 @@
         <div class="aw-kpis" id="awKpis"></div>
         <div id="awTable"></div>
         <div class="aw-note" id="awTableNote" style="margin-top:10px;"></div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <div class="card-title">投什麼素材、主打哪些字</div>
+        <div class="aw-note" id="awCrIntro"></div>
+        <div id="awCrMatrix" style="margin-top:10px;"></div>
+        <div style="margin-top:16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;" id="awCrCtl"></div>
+        <div id="awCrTable" style="margin-top:8px;"></div>
       </div>
       <div class="card" style="margin-top:16px;">
         <div class="card-title">搜尋廣告：對手每月曝光比重</div>
@@ -2632,7 +2646,8 @@
       <div class="card" style="margin-top:16px;">
         <div class="card-title">資料多久更新一次</div>
         <div class="aw-note">
-          更新方式：對 Claude 說「更新廣告分析」。每次更新是往下加一筆新的觀察值，舊的不會被蓋掉；累積幾週之後，上面的表會自動顯示和前一次相比多了還是少了。
+          不用登入的三個來源，每週一上午由這台電腦的排程自動更新（電腦和 Claude 都要開著才會跑）；要登入的兩個來源，對 Claude 說「更新廣告分析」。
+          每次更新是往下加一筆新的觀察值，舊的不會被蓋掉；累積幾週之後，上面的表會自動顯示和前一次相比多了還是少了，新出現的素材也會標出來。
         </div>
         <div id="awSources" style="margin-top:10px;"></div>
       </div>
@@ -19360,7 +19375,7 @@ function fnRenderModal(C, firmName) {
   fnSetStickyTop();
 }
 
-// --- 廣告分析（喆律戰情；admin-only；ad_watch_* 五張表，mig 297）---
+// --- 廣告分析（喆律戰情；admin-only；ad_watch_* 六張表，mig 297＋299）---
 // 資料全部來自 DB（前端不寫死）：名單 ad_watch_firms、分身 ad_watch_assets、觀察值 ad_watch_obs（只增不改＝時間序列）、
 // 花費估算 ad_watch_estimates、喆律自家單價 ad_watch_benchmarks（只有管理員讀得到，檢視者拿到空陣列、該區塊不顯示）。
 // 人數與推估營收讀 firm_analysis_facts（和產業深度報告同一份）。
@@ -19373,9 +19388,9 @@ const AW_CONF = { mid: '中', low: '低' };
 const AW_METRIC = { creatives_total: '列得出的素材數', creatives_running_7d: '近 7 天在放送', active_ads: '投放中則數', friends: '好友數', impression_share_period: '期間曝光比重（%）' };
 // 各來源建議多久更新一次（天）。「上次更新」由 ad_watch_obs.created_at／benchmarks.as_of 算，不寫死。
 const AW_SOURCES = [
-  { key: 'meta_library', label: 'Meta 廣告庫', what: '每個粉專當天投放中的廣告則數、主題、開始日', every: 7, login: '不用',
+  { key: 'meta_library', label: 'Meta 廣告庫', what: '每個粉專當天投放中的廣告則數、每一則的文案與開始日', every: 7, login: '不用',
     why: '台灣的一般廣告下架後就從廣告庫消失，當週沒存下來就永遠查不到。' },
-  { key: 'google_transparency', label: 'Google 廣告透明度中心', what: '每個網域與廣告主列得出的素材數、近 7 天在放送幾則', every: 7, login: '不用',
+  { key: 'google_transparency', label: 'Google 廣告透明度中心', what: '每個廣告主列得出的素材數、近 7 天在放送幾則、每一則的標題與內文', every: 7, login: '不用',
     why: '看得到歷史素材，但「現在在跑幾則」只有當下看得到。' },
   { key: 'line_page', label: 'LINE 官方帳號頁', what: '好友數', every: 7, login: '不用',
     why: '多數廣告最後都導到 LINE，好友數每週增加多少是成效最直接的訊號。' },
@@ -19401,12 +19416,13 @@ async function loadAdWatchOnce() {
   _awLoaded = true;
   const intro = document.getElementById('awIntro');
   try {
-    const [firms, assets, obs, ests, bench] = await Promise.all([
+    const [firms, assets, obs, ests, bench, creatives] = await Promise.all([
       awFetchAll('ad_watch_firms', 'sort'),
       awFetchAll('ad_watch_assets', 'id'),
       awFetchAll('ad_watch_obs', 'id'),
       awFetchAll('ad_watch_estimates', 'id'),
       awFetchAll('ad_watch_benchmarks', 'sort').catch(() => []),
+      awFetchAll('ad_watch_creatives', 'id').catch(() => []),
     ]);
     if (!firms.length) { intro.textContent = '還沒有資料（或這個帳號沒有權限）。'; _awLoaded = false; return; }
     const names = firms.map(f => f.firm);
@@ -19416,7 +19432,7 @@ async function loadAdWatchOnce() {
     ]);
     const facts = {};
     (fq.data || []).forEach(r => { facts[r.firm] = r; });
-    _awData = { firms, assets, obs, ests, bench, facts, typeTotal: cq.count || null };
+    _awData = { firms, assets, obs, ests, bench, creatives, facts, typeTotal: cq.count || null };
     awRenderAll();
   } catch (e) {
     _awLoaded = false;
@@ -19461,7 +19477,7 @@ function awToggle(i) {
   _awOpen[f.firm] = !_awOpen[f.firm];
   awRenderTable();
 }
-function awRenderAll() { awRenderTable(); awRenderIs(); awRenderEst(); awRenderSources(); }
+function awRenderAll() { awRenderTable(); awRenderCreatives(); awRenderIs(); awRenderEst(); awRenderSources(); }
 function awDetailHtml(w) {
   const d = _awData;
   const assets = d.assets.filter(a => a.firm === w.firm);
@@ -19539,6 +19555,114 @@ function awRenderTable() {
   if (list('unchecked').length) parts.push(`<strong>還沒查（${list('unchecked').length} 家）</strong>：` + list('unchecked').map(f => firmLink(f.firm, '', escHtml(awFirmShort(f.firm))) + (f.note ? '——' + escHtml(f.note) : '')).join('；'));
   parts.push('Google 欄是素材數、Meta 欄是當天投放中的則數，都不是花費。Meta 只看得到查詢當天還在跑的廣告。');
   document.getElementById('awTableNote').innerHTML = parts.map(p => `<div>${p}</div>`).join('');
+}
+// --- 素材與主打字（ad_watch_creatives，mig 299；每一則廣告一列）---
+// 對手實際買哪些關鍵字沒有公開來源：keywords 欄是從 Google 文字廣告的標題與顯示網址推回去的，Meta 不買字所以是空的。
+const AW_GROUPS = ['刑事', '家事', '民事', '企業與移民', '講座', '品牌與免費諮詢'];
+const AW_FMT = { google: { text: '文字', image: '圖片', video: '影片' }, meta: { text: '圖文', image: '圖文', video: '影片' } };
+const _awCrOpen = {};
+let _awCrAll = false;
+function awCrToggle(i) {
+  const f = _awData.firms[i]; if (!f) return;
+  _awCrOpen[f.firm] = !_awCrOpen[f.firm];
+  awRenderCreatives();
+}
+function awCrSetAll(v) { _awCrAll = !!v; awRenderCreatives(); }
+function awCrSplit(t) { return String(t || '').split('、').map(x => x.trim()).filter(Boolean); }
+function awCrTop(list, n) {
+  const m = new Map();
+  list.forEach(x => m.set(x, (m.get(x) || 0) + 1));
+  return Array.from(m.entries()).sort((a, b) => b[1] - a[1]).slice(0, n);
+}
+function awCrDetailHtml(firm) {
+  const all = _awData.creatives.filter(c => c.firm === firm);
+  const rows = all.filter(c => _awCrAll || c.running)
+    .sort((a, b) => (a.running !== b.running ? (a.running ? -1 : 1) : a.channel !== b.channel ? (a.channel < b.channel ? -1 : 1) : String(b.first_shown || '') < String(a.first_shown || '') ? -1 : 1));
+  if (!rows.length) return '<div class="aw-note">這家目前沒有還在跑的素材。</div>';
+  const newest = all.map(c => c.first_seen).sort().pop();
+  const oldest = all.map(c => c.first_seen).sort()[0];
+  return `<div class="table-wrap" style="max-height:60vh;overflow-y:auto;"><table class="aw-tbl">
+    <thead><tr><th>狀態</th><th>管道</th><th>標題與內文</th><th>導到哪裡</th><th>案型</th><th>訴求</th><th>放送期間</th></tr></thead>
+    <tbody>${rows.map(c => {
+      const fmt = (AW_FMT[c.channel] || {})[c.format] || '';
+      const isNew = newest !== oldest && c.first_seen === newest;
+      const period = [c.first_shown ? escHtml(c.first_shown) + ' 起' : '', c.running ? '' : (c.last_shown ? '到 ' + escHtml(c.last_shown) : ''), c.days_shown != null ? '放了 ' + Number(c.days_shown).toLocaleString() + ' 天' : ''].filter(Boolean).join('<br>');
+      return `<tr class="${c.running ? '' : 'aw-off'}">
+        <td style="white-space:nowrap;">${c.running ? '在跑' : '已停'}${isNew ? ' <span class="aw-tag" style="color:var(--blue);border-color:var(--blue);">新</span>' : ''}</td>
+        <td style="white-space:nowrap;">${c.channel === 'google' ? 'Google' : 'Meta'}${fmt ? '・' + fmt : ''}${c.channel === 'meta' && c.account ? `<div class="aw-sub">${escHtml(c.account)}</div>` : ''}</td>
+        <td style="min-width:300px;">${c.headline ? `<strong>${escHtml(c.headline)}</strong>` : '<span style="color:var(--text-muted);">內容沒讀到</span>'}${c.body ? `<div class="aw-sub">${escHtml(c.body)}</div>` : ''}${c.keywords ? `<div class="aw-sub">推測在買的字：${escHtml(c.keywords)}</div>` : ''}</td>
+        <td style="min-width:140px;word-break:break-all;">${escHtml(c.landing || '—')}</td>
+        <td style="white-space:nowrap;">${c.topic ? escHtml(c.topic) : '—'}${c.topic_group ? `<div class="aw-sub">${escHtml(c.topic_group)}</div>` : ''}</td>
+        <td style="min-width:120px;">${escHtml(c.angle || '—')}</td>
+        <td style="white-space:nowrap;">${period || '—'}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+}
+function awRenderCreatives() {
+  const d = _awData;
+  const cr = d.creatives || [];
+  const intro = document.getElementById('awCrIntro');
+  const mx = document.getElementById('awCrMatrix'), ctl = document.getElementById('awCrCtl'), tb = document.getElementById('awCrTable');
+  if (!cr.length) { intro.textContent = '還沒有素材明細。'; mx.innerHTML = ''; ctl.innerHTML = ''; tb.innerHTML = ''; return; }
+  const run = cr.filter(c => c.running);
+  const lastSeen = cr.map(c => c.last_seen).sort().pop();
+  const unread = cr.filter(c => !c.headline).length;
+  intro.innerHTML =
+    `把兩個廣告庫列得出的每一則廣告讀過一遍、分案型：共 <strong>${cr.length}</strong> 則，其中 <strong>${run.length}</strong> 則在 ${escHtml(lastSeen)} 還在跑。` +
+    '<br><strong>對手實際買哪些關鍵字沒有公開來源。</strong>「推測在買的字」是從 Google 文字廣告的標題和顯示網址推回去的（搜尋廣告的標題通常照著買的字寫）；Meta 廣告不買關鍵字、靠受眾設定，所以沒有這一欄。' +
+    (unread ? `有 ${unread} 則讀不到內容（多半是影片），列在明細裡但不計入案型。` : '');
+  // (1) 案型 × 事務所：只算還在跑的
+  const firms = d.firms.filter(f => run.some(c => c.firm === f.firm));
+  const topics = [];
+  AW_GROUPS.concat(Array.from(new Set(run.map(c => c.topic_group).filter(g => g && !AW_GROUPS.includes(g))))).forEach(g => {
+    awCrTop(run.filter(c => c.topic_group === g && c.topic).map(c => c.topic), 99).forEach(([t]) => topics.push({ g, t }));
+  });
+  const cell = (firm, g, t) => run.filter(c => c.firm === firm && c.topic_group === g && c.topic === t);
+  const max = Math.max(1, ...topics.map(x => Math.max(...firms.map(f => cell(f.firm, x.g, x.t).length))));
+  let prevG = null;
+  mx.innerHTML = `<div class="aw-dh">誰在打哪個案型（還在跑的素材則數）</div>
+    <div class="table-wrap"><table class="aw-tbl aw-mx">
+    <thead><tr><th>大類</th><th>案型</th>${firms.map(f => `<th>${escHtml(awFirmShort(f.firm))}</th>`).join('')}<th>合計</th></tr></thead>
+    <tbody>${topics.map(x => {
+      const cs = firms.map(f => cell(f.firm, x.g, x.t));
+      const tot = cs.reduce((a, b) => a + b.length, 0);
+      const gCell = x.g !== prevG ? escHtml(x.g) : '';
+      prevG = x.g;
+      return `<tr><td style="color:var(--text-muted);">${gCell}</td><td>${escHtml(x.t)}</td>${cs.map(list => {
+        const n = list.length;
+        if (!n) return '<td class="aw-mxc" style="color:var(--text-muted);">·</td>';
+        const g = list.filter(c => c.channel === 'google').length, m = n - g;
+        return `<td class="aw-mxc" title="Google ${g} 則、Meta ${m} 則" style="background:color-mix(in srgb, var(--blue) ${Math.round(12 + 38 * n / max)}%, transparent);"><strong>${n}</strong></td>`;
+      }).join('')}<td class="aw-mxc">${tot}</td></tr>`;
+    }).join('')}</tbody></table></div>
+    <div class="aw-note" style="margin-top:6px;">顏色越深則數越多；滑鼠停在格子上看 Google 和 Meta 各幾則。則數不是花費：同一筆預算可以拆成很多則，也可以只放一則。</div>`;
+  // (2) 每家摘要；排序鈕緊貼這張表
+  ctl.innerHTML = `<span class="aw-dh" style="margin:0;">每一家的素材（點一列看每一則）</span>
+    <button class="aw-btn ${_awCrAll ? '' : 'on'}" onclick="awCrSetAll(0)">只看還在跑的</button>
+    <button class="aw-btn ${_awCrAll ? 'on' : ''}" onclick="awCrSetAll(1)">連已停的一起看</button>`;
+  const listed = d.firms.filter(f => cr.some(c => c.firm === f.firm));
+  tb.innerHTML = `<div class="table-wrap"><table class="aw-tbl">
+    <thead><tr><th>事務所</th><th>還在跑的素材</th><th>主打案型</th><th>常用訴求</th><th>推測在買的字<div class="aw-sub" style="font-weight:400;">只有 Google 文字廣告推得出來</div></th></tr></thead>
+    <tbody>${listed.map(f => {
+      const i = d.firms.indexOf(f);
+      const mine = cr.filter(c => c.firm === f.firm), r = mine.filter(c => c.running);
+      const n = (ch, fm) => r.filter(c => c.channel === ch && (fm ? c.format === fm : true)).length;
+      const gT = n('google', 'text'), gO = n('google') - gT, mT = n('meta');
+      const counts = [gT ? `Google 文字 ${gT} 則` : '', gO ? `Google 圖片與影片 ${gO} 則` : '', mT ? `Meta ${mT} 則` : ''].filter(Boolean).join('<br>') || '<span style="color:var(--text-muted);">都停了</span>';
+      const stopped = mine.length - r.length;
+      const groups = awCrTop(r.filter(c => c.topic_group).map(c => c.topic_group), 9).map(([g, k]) =>
+        `<div><strong>${escHtml(g)} ${k} 則</strong>：${awCrTop(r.filter(c => c.topic_group === g && c.topic).map(c => c.topic), 6).map(([t]) => escHtml(t)).join('、')}</div>`).join('');
+      const angles = awCrTop(r.flatMap(c => awCrSplit(c.angle)), 6).map(([a, k]) => `<span class="aw-chip">${escHtml(a)}${k > 1 ? ' ×' + k : ''}</span>`).join('');
+      const kws = Array.from(new Set(r.filter(c => c.channel === 'google').flatMap(c => awCrSplit(c.keywords))));
+      const kwHtml = kws.length ? kws.slice(0, 14).map(k => `<span class="aw-chip">${escHtml(k)}</span>`).join('') + (kws.length > 14 ? `<span class="aw-sub">…共 ${kws.length} 個，展開看每一則</span>` : '') : '<span style="color:var(--text-muted);">—</span>';
+      const open = !!_awCrOpen[f.firm];
+      return `<tr class="aw-row" onclick="awCrToggle(${i})" title="點一下看每一則素材">
+        <td style="white-space:nowrap;"><span style="color:var(--text-muted);font-size:0.7rem;">${open ? '▼' : '▶'}</span> ${escHtml(awFirmShort(f.firm))}${f.brand_alias ? `<div class="aw-sub">品牌：${escHtml(f.brand_alias)}</div>` : ''}</td>
+        <td style="white-space:nowrap;">${counts}${stopped ? `<div class="aw-sub">另有 ${stopped} 則已停</div>` : ''}</td>
+        <td style="min-width:220px;">${groups || '<span style="color:var(--text-muted);">—</span>'}</td>
+        <td style="min-width:180px;">${angles || '<span style="color:var(--text-muted);">—</span>'}</td>
+        <td style="min-width:260px;">${kwHtml}</td>
+      </tr>` + (open ? `<tr class="aw-detail"><td colspan="5">${awCrDetailHtml(f.firm)}</td></tr>` : '');
+    }).join('')}</tbody></table></div>`;
 }
 function awRenderIs() {
   const d = _awData;
@@ -19643,7 +19767,7 @@ function awRenderSources() {
         : `<span style="color:var(--text-muted);">還在期限內（${n} 天前）</span>`;
       return `<tr><td style="white-space:nowrap;">${s.label}</td><td style="min-width:200px;">${s.what}</td>
         <td style="white-space:nowrap;">${s.every === 7 ? '每週' : s.every === 31 ? '每月' : '每季'}</td>
-        <td style="white-space:nowrap;">${s.login}</td><td style="white-space:nowrap;">${t ? escHtml(t) : '—'}</td>
+        <td style="white-space:nowrap;">${s.login}${s.every === 7 ? '<div class="aw-sub">每週一自動</div>' : ''}</td><td style="white-space:nowrap;">${t ? escHtml(t) : '—'}</td>
         <td style="white-space:nowrap;">${state}</td><td style="min-width:220px;color:var(--text-muted);">${s.why}</td></tr>`;
     }).join('')}</tbody></table></div>`;
 }
