@@ -59,6 +59,12 @@
   `ad_watch_topics` 的喆律欄位（場次、委任比例、每場已收、打平線）用 `~/.claude/tools/ad-watch/topics_refresh.sql` 重算（滾動 365 天、每場都滿 120 天）；
   Search Console 欄與 `ad_watch_plays` 的文字是人工整理，不會自動更新。「對手在跑的素材」欄由前端拿 `creative_topics` 對 `ad_watch_creatives` 現算。
 
+- `lawyer_books` — 律師著作（migration 303，2026-12-18）：一列＝一本書 × 一位律師，**綁律師證號、前端不以姓名比對**；只顯示
+  `verify_status='confirmed'`，律師 modal「著作」卡（`renderLawyerBooksCard`）＋標頭徽章。來源是 2026-12-16 出書研究的逐本清單
+  （2019 年以後、考試用書以外），匯入前用書店作者簡介對過姓名、事務所與經歷，依據寫在 `match_basis`／`match_note`。
+  查不到公開本名的筆名（P律師、無糖律師、雷丘律師）不收、不推測；事務所具名的書不收。沒有資料＝沒查到，**畫面不得寫「沒有著作」**。
+  異體字：呂秋遠＝名冊「呂秋𧽚」、呂錦峯＝名冊「呂錦峰」。只存書目事實與連結，不存書籍簡介與封面（著作權）。
+
 ## 律師異動追蹤（工作流動）
 
 - **2026-10-29 法務部官網改版、舊 API 下架**，名冊改由兩段維持（細節見 `docs/moj-site-redesign-2026-10.md`）：

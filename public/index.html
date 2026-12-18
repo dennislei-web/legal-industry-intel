@@ -9937,7 +9937,7 @@ async function showLawyerDetail(name, certNumber) {
   }
 
   // 並行撈：MOJ 詳細、官方彙總（含 by_year/cats jsonb）、逐法院月紀錄（畫像圖表用）、配對關係
-  let moj = null, stat = null, pairs = null, yearTrend = null, causeStat = null, clientConc = null, indepDirs = [], govTen = [], tipoAg = [], exJud = [], lawyerChanges = [], amountRows = [], feeRows = [];
+  let moj = null, stat = null, pairs = null, yearTrend = null, causeStat = null, clientConc = null, indepDirs = [], govTen = [], tipoAg = [], exJud = [], lawyerChanges = [], amountRows = [], feeRows = [], bookRows = [];
   const courtRows = [];
   const tasks = [
     db.from('lawyer_judgment_stats').select('*').eq('name', name).maybeSingle()
@@ -9980,6 +9980,15 @@ async function showLawyerDetail(name, certNumber) {
       .select('change_type,old_office,new_office,old_state,new_state,changed_at')
       .eq('lic_no', l.moj_lic_no).order('changed_at', { ascending: true }).limit(200)
       .then(r => { lawyerChanges = r.data || []; }));
+  }
+  // 著作（mig 303）：只認證號、不以姓名比對，同名律師不會互掛
+  const bookLic = l.moj_lic_no || l.cert_number;
+  if (bookLic) {
+    tasks.push(db.from('lawyer_books')
+      .select('lawyer_name,title,author_text,publisher,pub_ym,category,is_revised,source_url')
+      .eq('lic_no', bookLic).eq('verify_status', 'confirmed')
+      .order('pub_ym', { ascending: false }).order('id', { ascending: true })
+      .then(r => { bookRows = r.data || []; }));
   }
   tasks.push(ensureSoloFirms()); // 一人所所長判定
   await Promise.all(tasks);
@@ -10030,6 +10039,7 @@ async function showLawyerDetail(name, certNumber) {
   exJud.forEach(r => sources.push(`<span class="badge" style="background:color-mix(in srgb, ${r.kind === 'judge' ? 'var(--blue)' : 'var(--purple)'} 20%, transparent);color:${r.kind === 'judge' ? 'var(--blue)' : 'var(--purple)'};cursor:help;" title="${escHtml(exJudicialTip(r))}">⚖️ ${r.kind === 'judge' ? '前法官' : '前檢察官'}</span>`));
   if (indepDirs.length) sources.push(`<span class="badge" style="background:color-mix(in srgb, var(--gold) 20%, transparent);color:var(--gold);">上市櫃獨董 ×${indepDirs.length}</span>`);
   if (govWinsL.length) sources.push(`<span class="badge" style="background:rgba(63,182,168,0.2);color:var(--teal,#3fb6a8);">政府標案 ×${govWinsL.length}</span>`);
+  if (bookRows.length) sources.push(`<span class="badge" style="background:color-mix(in srgb, var(--blue) 20%, transparent);color:var(--blue);">著作 ×${bookRows.length}</span>`);
   if (l.has_moj) sources.push('<span class="badge" style="background:color-mix(in srgb, var(--purple) 20%, transparent);color:var(--purple);">法務部</span>');
   if (l.has_twba) sources.push('<span class="badge badge-blue" title="全國律師聯合會全國執業名冊有登錄" style="cursor:help;">全聯會</span>');
   if (l.has_lawsnote) sources.push('<span class="badge badge-orange">Lawsnote</span>');
@@ -10109,6 +10119,8 @@ async function showLawyerDetail(name, certNumber) {
     `}
 
     <div id="lawyerAwardsCard"></div>
+
+    ${renderLawyerBooksCard(bookRows)}
 
     ${renderLawyerFirmHistoryCard(lawyerChanges)}
 
@@ -10723,6 +10735,40 @@ function renderTipoAgencyCard(rows, opts = {}) {
     </div>`;
 }
 
+// 著作卡（lawyer_books，mig 303）：釘律師證號，只收已用作者簡介核對身分的書；沒有資料就不顯示，
+// 不寫「沒有著作」——清單本來就有漏（2019 年以後、非考試用書，逐本查證的下限）
+function renderLawyerBooksCard(rows) {
+  if (!rows || !rows.length) return '';
+  const cell = 'padding:5px 8px;vertical-align:top;';
+  const head = t => `<th style="position:sticky;top:0;z-index:1;text-align:left;padding:4px 8px;white-space:nowrap;">${t}</th>`;
+  const body = rows.map(r => {
+    const safeUrl = /^https:\/\/[^"'<>\s]+$/.test(r.source_url || '') ? r.source_url : '';
+    const title = safeUrl
+      ? `<a href="${escHtml(safeUrl)}" target="_blank" rel="noopener" style="color:var(--blue);">${escHtml(r.title)}</a>`
+      : escHtml(r.title);
+    // 合著、筆名或掛名策劃才多一行作者欄
+    const by = r.author_text && r.author_text !== r.lawyer_name
+      ? `<div style="font-size:0.72rem;color:var(--text-muted);">作者：${escHtml(r.author_text)}</div>` : '';
+    return `<tr>
+      <td style="${cell}white-space:nowrap;color:var(--text-muted);">${escHtml(r.pub_ym)}</td>
+      <td style="${cell}font-weight:600;">${title}${r.is_revised ? ' <span class="badge" style="font-weight:400;">改版</span>' : ''}${by}</td>
+      <td style="${cell}">${escHtml(r.publisher || '-')}</td>
+      <td style="${cell}font-size:0.78rem;color:var(--text-muted);">${escHtml(r.category || '-')}</td>
+    </tr>`;
+  }).join('');
+  return `
+    <div class="card" style="border-left:3px solid var(--blue);margin-bottom:16px;">
+      <div class="card-title" style="color:var(--blue);">&#128214; 著作（${rows.length} 本）</div>
+      <div style="max-height:320px;overflow:auto;">
+        <table style="width:100%;font-size:0.85rem;">
+          <thead><tr style="color:var(--text-muted);font-size:0.75rem;">${head('出版年月')}${head('書名')}${head('出版社')}${head('類別')}</tr></thead>
+          <tbody>${body}</tbody>
+        </table>
+      </div>
+      <div style="font-size:0.68rem;color:var(--text-muted);margin-top:8px;line-height:1.6;">※ 主要收 2019 年以後、考試用書以外的書，已逐一核對作者是本人；沒有列出的書不代表沒有出版。</div>
+    </div>`;
+}
+
 // 上市櫃/興櫃獨董席次卡（lawyer_indep_directorships，MOPS t187ap30 簡歷覆核後資料）
 const INDEP_MKT_LBL = { listed: '上市', otc: '上櫃', emerging: '興櫃' };
 const INDEP_VERIFY_LBL = { office_matched: '簡歷載明事務所', lawyer_confirmed: '簡歷含「律師」', cross_confirmed: '上市櫃席次交叉確認' };
@@ -10860,7 +10906,7 @@ function exportLawyerPdf() {
   exportModalPdf({
     bodyId: 'lawyerModalBody', titleId: 'lawyerModalTitle',
     chartKeys: ['lwTrend', 'lwCats', 'lwCourts'], docLabel: '律師檔案',
-    foot: '資料來源：法務部律師查詢系統、全國律師聯合會名冊、司法院公開裁判書、政府電子採購網、公開資訊觀測站、Lawsnote。裁判書出庭統計為下限估計（家事裁定等多不公開）。',
+    foot: '資料來源：法務部律師查詢系統、全國律師聯合會名冊、司法院公開裁判書、政府電子採購網、公開資訊觀測站、Lawsnote、書店公開書目。裁判書出庭統計為下限估計（家事裁定等多不公開）。',
   });
 }
 function exportJudgePdf() {
