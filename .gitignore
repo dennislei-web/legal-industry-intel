@@ -56,3 +56,6 @@ scripts/industry_watch_local.log
 
 # 法官名冊月更 launcher log（本機排程）
 scripts/jy_judges_monthly.log
+
+# 律師著作每月抓新書的本機 log（本機排程 lawyer-books-monthly）
+scripts/lawyer_books_ncl.log

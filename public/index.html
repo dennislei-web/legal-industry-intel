@@ -4708,6 +4708,14 @@
       </div>
     </div>
 
+    <!-- ==================== TAB: BOOK REVIEW（著作待確認，mig 304） ==================== -->
+    <div id="tab-bookreview" class="tab-content">
+      <div class="card">
+        <div class="card-title">&#128214; 著作待確認</div>
+        <div id="bookReviewBody"></div>
+      </div>
+    </div>
+
     <!-- ==================== TAB: ADMIN ==================== -->
     <div id="tab-admin" class="tab-content">
       <div class="card">
@@ -5064,6 +5072,7 @@ async function showDashboard() {
       // 重繪子頁列，讓 adminOnly tab（帳號管理等）浮現；上次停在喆律戰情／系統則直接回復
       showSection(ADMIN_SECTIONS.includes(savedSec) ? savedSec : currentSection);
     }
+    if (canManage) loadBookReviewCount();
     if (realIsAdmin) installViewAsSelector();
   });
   ensureSoloFirms(); // 一人所所長對照表（背景載，用到的地方會再 await）
@@ -5148,6 +5157,7 @@ const SECTIONS = {
   ],
   system: [
     { tab: 'sources', label: '資料來源', adminOnly: true },
+    { tab: 'bookreview', label: '著作待確認', adminOnly: true, managerOnly: true },   // 標籤會帶待確認數（loadBookReviewCount）
     { tab: 'admin', label: '帳號管理', adminOnly: true, managerOnly: true },
   ],
 };
@@ -5241,6 +5251,7 @@ function showTab(tab) {
   if (tab === 'judge-changes') { loadJudgeChanges(); loadJudgeDiscipline(); }
   if (tab === 'prosecutors') { loadProsecutorOverviewOnce(); loadProsecutors(); }
   if (tab === 'sources') loadSources();
+  if (tab === 'bookreview' && canManage) loadBookReview();
   if (tab === 'admin' && canManage) loadAdminUsers();
   if (tab === 'jstat-causes') { loadCausesOnce(); loadRepCurveOnce(); }
   else if (tab.startsWith('jstat-')) loadJstatTab(tab);
@@ -10765,7 +10776,7 @@ function renderLawyerBooksCard(rows) {
           <tbody>${body}</tbody>
         </table>
       </div>
-      <div style="font-size:0.68rem;color:var(--text-muted);margin-top:8px;line-height:1.6;">※ 主要收 2019 年以後、考試用書以外的書，已逐一核對作者是本人；沒有列出的書不代表沒有出版。</div>
+      <div style="font-size:0.68rem;color:var(--text-muted);margin-top:8px;line-height:1.6;">※ 主要收 2019 年以後、考試用書以外的書，已逐一核對作者是本人；每月補新書。沒有列出的書不代表沒有出版。</div>
     </div>`;
 }
 
@@ -11882,6 +11893,10 @@ const SOURCE_PAGES = {
   ],
   '終結案件標的金額委任交叉': [
     { sec: 'jstat', tab: 'jstat-causes', label: '司法統計＞案由細分（委任門檻段）' },
+  ],
+  '國家圖書館新書書目': [
+    { sec: 'lawyer', tab: 'lawyers', label: '律師＞律師名錄（個人頁著作卡）' },
+    { sec: 'system', tab: 'bookreview', label: '系統＞著作待確認' },
   ],
   '政府電子採購網（標案）': [
     { sec: 'industry', tab: 'govtender', label: '產業分析＞政府標案' },
@@ -13039,6 +13054,100 @@ async function callAdminAPI(action, body = null) {
   };
   const res = await fetch(`${SUPABASE_URL}/functions/v1/admin-users?action=${action}`, opts);
   return res.json();
+}
+
+// ============================================================
+// 著作待確認（系統區，只有管理員；mig 304）
+// 每月從國圖書目自動抓到的書只比對過姓名，按過「是本人」才會出現在律師個人頁
+// ============================================================
+let _brRows = [];
+async function loadBookReviewCount() {
+  const { count } = await db.from('lawyer_books').select('id', { count: 'exact', head: true }).eq('verify_status', 'pending');
+  setBookReviewLabel(count || 0);
+}
+function setBookReviewLabel(n) {
+  const label = n ? `著作待確認（${n}）` : '著作待確認';
+  const def = SECTIONS.system.find(t => t.tab === 'bookreview');
+  if (def) def.label = label;
+  const btn = document.getElementById('tabBtn_bookreview');
+  if (btn) btn.textContent = label;
+}
+async function loadBookReview() {
+  const box = document.getElementById('bookReviewBody');
+  box.innerHTML = '<div class="loading">載入中</div>';
+  const cols = 'id,lic_no,lawyer_name,title,author_text,publisher,pub_ym,isbn,source_url,match_note,verify_status,reviewed_at';
+  const [pend, done, batch] = await Promise.all([
+    db.from('lawyer_books').select(cols).eq('verify_status', 'pending').order('pub_ym', { ascending: false }).order('id').limit(500),
+    db.from('lawyer_books').select(cols).eq('origin', 'ncl').neq('verify_status', 'pending').order('reviewed_at', { ascending: false }).order('id').limit(40),
+    db.from('lawyer_book_batches').select('ym,rows_added,processed_at').order('ym', { ascending: false }).limit(1),
+  ]);
+  const err = pend.error || done.error || batch.error;
+  if (err) { box.innerHTML = `<div class="empty-state"><div class="msg">讀取失敗：${escHtml(err.message)}</div></div>`; return; }
+  _brRows = [...(pend.data || []), ...(done.data || [])];
+  // 同名要看事務所才分得出來
+  const lics = [...new Set(_brRows.map(r => r.lic_no))];
+  const firm = {};
+  if (lics.length) {
+    const { data } = await db.from('moj_lawyers').select('lic_no,office_normalized').in('lic_no', lics);
+    (data || []).forEach(x => { firm[x.lic_no] = x.office_normalized; });
+  }
+  setBookReviewLabel((pend.data || []).length);
+  box.innerHTML = renderBookReview(pend.data || [], done.data || [], (batch.data || [])[0], firm);
+}
+function renderBookReview(pend, done, batch, firm) {
+  const now = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7);
+  const url = r => /^https:\/\/[^"'<>\s]+$/.test(r.source_url || '') ? r.source_url : '';
+  const q = s => escHtml(String(s || '')).replace(/'/g, "\\'");
+  const who = r => `<a href="#" onclick="showLawyerDetail('${q(r.lawyer_name)}','${q(r.lic_no)}');return false;" style="color:var(--blue);text-decoration:none;font-weight:600;">${escHtml(r.lawyer_name)}</a>
+    <span style="font-size:0.78rem;color:var(--text-muted);">${escHtml(firm[r.lic_no] || '名冊無事務所')}</span>`;
+  const book = r => `<div style="font-weight:600;">${url(r) ? `<a href="${escHtml(url(r))}" target="_blank" rel="noopener" style="color:var(--blue);">${escHtml(r.title)}</a>` : escHtml(r.title)}</div>
+    <div style="font-size:0.76rem;color:var(--text-muted);">${escHtml(r.author_text)}｜${escHtml(r.publisher || '-')}｜<a href="https://www.google.com/search?q=${encodeURIComponent(`${r.title.split('：')[0]} ${r.lawyer_name} 律師`)}" target="_blank" rel="noopener" style="color:var(--blue);">搜尋作者</a></div>`;
+  const cell = 'padding:8px;vertical-align:top;';
+  const top = 'position:sticky;top:0;z-index:1;';
+
+  // 同一本書放一起；同名的候選一人一行
+  const groups = [];
+  pend.forEach(r => {
+    const g = groups.find(x => x[0].title === r.title && x[0].pub_ym === r.pub_ym);
+    if (g) g.push(r); else groups.push([r]);
+  });
+  const rows = groups.map(g => g.map((r, i) => `<tr${i ? '' : ' style="border-top:1px solid var(--border);"'}>
+      ${i ? '' : `<td rowspan="${g.length}" style="${cell}white-space:nowrap;color:var(--text-muted);">${escHtml(r.pub_ym)}${r.pub_ym > now ? '<br><span class="badge badge-orange" style="font-size:0.66rem;">還沒出版</span>' : ''}</td>
+      <td rowspan="${g.length}" style="${cell}">${book(r)}</td>`}
+      <td style="${cell}"><div style="display:flex;flex-wrap:wrap;gap:6px 12px;justify-content:space-between;">
+        <div style="flex:1 1 130px;">${who(r)}<div style="font-size:0.72rem;color:var(--text-muted);">${escHtml(r.match_note || '')}</div></div>
+        <div style="white-space:nowrap;">
+          <button class="btn btn-blue btn-sm" onclick="reviewBook(${r.id},'confirmed',this)">是本人</button>
+          <button class="btn btn-ghost btn-sm" onclick="reviewBook(${r.id},'rejected',this)">不是</button>
+        </div></div></td></tr>`).join('')).join('');
+
+  const doneRows = done.map(r => `<tr>
+      <td style="${cell}">${r.verify_status === 'confirmed' ? '<span class="badge badge-green">已顯示</span>' : '<span class="badge">不是本人</span>'}</td>
+      <td style="${cell}">${escHtml(r.title)}</td><td style="${cell}">${who(r)}</td>
+      <td style="${cell}"><button class="btn btn-ghost btn-sm" onclick="reviewBook(${r.id},'pending',this)">還原</button></td></tr>`).join('');
+
+  const upto = batch ? `已看過國家圖書館到 ${batch.ym.slice(0, 4)} 年 ${+batch.ym.slice(4)} 月的新書` : '還沒抓過新書';
+  return `
+    <div style="font-size:0.82rem;color:var(--text-muted);line-height:1.7;margin-bottom:12px;">${upto}。點書名看博客來的作者介紹（還沒上架會查無，改按「搜尋作者」）。確認後才會出現在律師個人頁；同名的選對一位，其他會自動排除。</div>
+    ${groups.length ? `<div style="max-height:70vh;overflow:auto;border:1px solid var(--border);border-radius:8px;">
+      <table style="width:100%;font-size:0.86rem;">
+        <thead><tr><th style="${top}">出版年月</th><th style="${top}">書</th><th style="${top}">可能是這位律師</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>` : '<div class="empty-state"><div class="msg">目前沒有要確認的書</div></div>'}
+    ${done.length ? `<details style="margin-top:14px;"><summary style="cursor:pointer;font-size:0.84rem;color:var(--text-muted);">最近處理過的 ${done.length} 筆</summary>
+      <table style="width:100%;font-size:0.82rem;margin-top:8px;"><tbody>${doneRows}</tbody></table></details>` : ''}`;
+}
+async function reviewBook(id, decision, btn) {
+  const row = btn.closest('tr');
+  row.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  const { error } = await db.rpc('review_lawyer_book', { p_id: id, p_decision: decision });
+  if (error) { alert('儲存失敗：' + error.message); row.querySelectorAll('button').forEach(b => { b.disabled = false; }); return; }
+  const scroller = document.querySelector('#bookReviewBody > div[style*="max-height"]');
+  const y = scroller ? scroller.scrollTop : 0;
+  const open = !!document.querySelector('#bookReviewBody details[open]');
+  await loadBookReview();
+  const s2 = document.querySelector('#bookReviewBody > div[style*="max-height"]');
+  if (s2) s2.scrollTop = y;
+  if (open) document.querySelector('#bookReviewBody details')?.setAttribute('open', '');
 }
 
 async function loadAdminUsers() {

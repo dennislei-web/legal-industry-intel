@@ -64,6 +64,12 @@
   （2019 年以後、考試用書以外），匯入前用書店作者簡介對過姓名、事務所與經歷，依據寫在 `match_basis`／`match_note`。
   查不到公開本名的筆名（P律師、無糖律師、雷丘律師）不收、不推測；事務所具名的書不收。沒有資料＝沒查到，**畫面不得寫「沒有著作」**。
   異體字：呂秋遠＝名冊「呂秋𧽚」、呂錦峯＝名冊「呂錦峰」。只存書目事實與連結，不存書籍簡介與封面（著作權）。
+- `lawyer_books` 每月補新書（migration 304，2026-12-18）：本機排程 `lawyer-books-monthly`（每日 13:45 觸發、自判）跑 `scripts/lawyer_books_ncl.py`，
+  讀國家圖書館新書書目（政府資料開放平臺 6730，約次月 26 日上架、只列最近 12 個月），比對名冊後寫成 `origin='ncl'`、`verify_status='pending'`、
+  `match_basis='name_only'`。書目只有姓名，**不可自動轉 confirmed**（CHECK 也擋 confirmed＋name_only）。管理員在「系統 → 著作待確認」按「是本人」
+  （RPC `review_lawyer_book`，同一本書的其他同名候選自動改 rejected）才會顯示；pending／rejected 只有管理員讀得到。
+  處理到哪個月記在 `lawyer_book_batches`。篩選規則（法律類、機關出版與論文集不收、作者超過 6 人不收）在腳本 `rows_of()`，
+  改規則先 `--dry-run --csv-dir` 試算。要重跑某月：刪掉 `lawyer_book_batches` 那一列，已有的書不會重複寫入。
 
 ## 律師異動追蹤（工作流動）
 
