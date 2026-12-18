@@ -13122,7 +13122,7 @@ function renderBookReview(pend, done, batch, firm) {
         </div></div></td></tr>`).join('')).join('');
 
   const doneRows = done.map(r => `<tr>
-      <td style="${cell}">${r.verify_status === 'confirmed' ? '<span class="badge badge-green">已顯示</span>' : '<span class="badge">不是本人</span>'}</td>
+      <td style="${cell}">${r.verify_status === 'confirmed' ? '<span class="badge badge-green">已顯示</span>' : '<span class="badge">不列入</span>'}</td>
       <td style="${cell}">${escHtml(r.title)}</td><td style="${cell}">${who(r)}</td>
       <td style="${cell}"><button class="btn btn-ghost btn-sm" onclick="reviewBook(${r.id},'pending',this)">還原</button></td></tr>`).join('');
 

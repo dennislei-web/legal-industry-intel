@@ -69,7 +69,7 @@
   `match_basis='name_only'`。書目只有姓名，**不可自動轉 confirmed**（CHECK 也擋 confirmed＋name_only）。管理員在「系統 → 著作待確認」按「是本人」
   （RPC `review_lawyer_book`，同一本書的其他同名候選自動改 rejected）才會顯示；pending／rejected 只有管理員讀得到。
   處理到哪個月記在 `lawyer_book_batches`。篩選規則（法律類、機關出版與論文集不收、作者超過 6 人不收）在腳本 `rows_of()`，
-  改規則先 `--dry-run --csv-dir` 試算。要重跑某月：刪掉 `lawyer_book_batches` 那一列，已有的書不會重複寫入。
+  改規則先 `--dry-run --csv-dir` 試算。出版時改書名很常見，靠 ISBN 與「同出版社、前後 2 個月」提示。核對身分時同名教授最容易誤中（已排除：林鈺雄、吳志光）。要重跑某月：刪掉 `lawyer_book_batches` 那一列，已有的書不會重複寫入。
 
 ## 律師異動追蹤（工作流動）
 

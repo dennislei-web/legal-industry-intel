@@ -57,7 +57,7 @@ ROLE_OK = r'總主筆|主筆|合編著|編著|合著|原著|主編|總編輯|總
 ROLE_NO = r'翻譯|編譯|譯|插畫|插圖|繪圖|繪|圖|攝影|朗讀|審定|審訂|審校|校訂|校閱|監修|推薦|導讀|設計|配音|主講|演出|作曲'
 # 分類號 58 開頭＝法律。沒有分類號時看書名有沒有這些字
 LAW_WORDS = re.compile(
-    r'法律|律師|訴訟|法院|法庭|法官|檢察|判決|裁判|民法|刑法|憲法|公司法|證券交易法|稅法|商標|專利|著作權|智慧財產|'
+    r'法律|律師|訴訟|法院|法庭|法官|檢察|判決|裁判|民法|刑法|憲法|行政法|國際私法|法典|民事|刑事|公司法|證券交易法|稅法|商標|專利|著作權|智慧財產|'
     r'遺產|遺囑|繼承|信託|監護|離婚|親權|契約|合約|租賃|勞基法|勞動法|勞動事件|勞資|職場霸凌|性騷擾|'
     r'個資|法遵|洗錢|仲裁|強制執行|都更|都市更新|危老|公寓大廈|政府採購|營建法規|法務|國民法官|(?<!書)法學')
 # 已經有別的分類號（建築、心理、社會…）時，要更明確的字才算
@@ -218,6 +218,8 @@ class Matcher:
                 self.by_name.setdefault(r['name'].translate(VARIANTS), []).append(rec)
         self.known = {}
         self.seen = {}
+        self.isbns = {(b['lic_no'], b['isbn']) for b in books if b.get('isbn')}
+        self.recent = {}         # 證號 → [(書名, 出版社, 出版年月)]，用來認出「送 ISBN 後改了書名」的同一本書
         for b in books:
             if b['verify_status'] == 'confirmed':
                 self.known.setdefault(b['lic_no'], b['lawyer_name'])
@@ -225,6 +227,8 @@ class Matcher:
                 if b['lic_no'] not in [x[0] for x in names]:   # 已核對過但不在現役名冊（例：轉任法官）
                     names.append(self.by_lic.get(b['lic_no'], (b['lic_no'], b['lawyer_name'], '')))
             self.seen.setdefault((b['lic_no'], title_key(b['title'])), []).append(b['pub_ym'])
+            if b['verify_status'] != 'rejected':
+                self.recent.setdefault(b['lic_no'], []).append((b['title'], b.get('publisher') or '', b['pub_ym']))
         self.aliases = {k.translate(VARIANTS): v for k, v in ALIASES.items()}
         self.stats = {}
 
@@ -276,7 +280,7 @@ class Matcher:
                 if '全套' in rec['申請書名'] and any(k[0] == lic and k[1].startswith(key[1]) for k in self.seen):
                     self.count('整套書，已列分冊')
                     continue
-                if any(months_apart(pub, p) <= 12 for p in self.seen.get(key, [])):
+                if (lic, isbn) in self.isbns or any(months_apart(pub, p) <= 12 for p in self.seen.get(key, [])):
                     self.count('清單已有')
                     continue
                 self.seen.setdefault(key, []).append(pub)
@@ -287,6 +291,11 @@ class Matcher:
                     why.append('作者欄寫明是律師')
                 if is_law_here:
                     why.append('法律類書')
+                # 出版社名稱寫法不一（圓神／圓神出版社），只比前兩個字
+                twin = [t for t, pb, p in self.recent.get(lic, [])
+                        if pb[:2] and pb[:2] == (rec['出版機構'] or '').strip()[:2] and months_apart(pub, p) <= 2]
+                if twin:
+                    why.append(f'可能和已有的《{twin[0][:24]}》是同一本，書名改過')
                 why.append('名冊只有一位' if same_name == 1 else f'名冊有 {same_name} 位同名')
                 out.append({
                     'lic_no': lic, 'lawyer_name': reg_name, 'title': title,
@@ -304,7 +313,7 @@ class Matcher:
 
 def load_matcher(rest):
     lawyers = rest.all('moj_lawyers', 'lic_no,name,office_normalized,state_desc', 'lic_no.asc')
-    books = rest.all('lawyer_books', 'id,lic_no,lawyer_name,title,pub_ym,verify_status', 'id.asc')
+    books = rest.all('lawyer_books', 'id,lic_no,lawyer_name,title,publisher,pub_ym,isbn,verify_status', 'id.asc')
     if len(lawyers) < 10000:
         raise RuntimeError(f'名冊只讀到 {len(lawyers)} 位，不正常')
     log(f'名冊 {len(lawyers)} 位、既有著作 {len(books)} 列')
