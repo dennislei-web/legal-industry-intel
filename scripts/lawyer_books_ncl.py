@@ -301,7 +301,7 @@ class Matcher:
                     'lic_no': lic, 'lawyer_name': reg_name, 'title': title,
                     'author_text': re.sub(r'\s+', ' ', rec['作者']).strip()[:300],
                     'publisher': (rec['出版機構'] or '').strip() or None, 'pub_ym': pub,
-                    'category': category_of(rec, is_law), 'is_revised': is_revised(rec['版次']),
+                    'category': category_of(rec, is_law_here), 'is_revised': is_revised(rec['版次']),
                     'isbn': isbn if len(isbn) == 13 else None,
                     'source_url': f'https://search.books.com.tw/search/query/key/{isbn}/cat/all' if len(isbn) == 13 else None,
                     'origin': 'ncl', 'origin_ym': f'{ym[:4]}-{ym[4:]}',
