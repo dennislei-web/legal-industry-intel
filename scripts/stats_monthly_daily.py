@@ -49,11 +49,14 @@ sys.path.insert(0, HERE)
 from pipeline_lock import acquire_lock, pid_alive, release_lock  # noqa: E402
 
 JOBS = {
-    'appeal': {'bat': 'appeal_monthly.bat', 'log': 'appeal_monthly.log',
-               'state': '_appeal_monthly_state.json', 'timeout_h': 2, 'before': None},
-    'achievement': {'bat': 'achievement_monthly.bat', 'log': 'achievement_monthly.log',
-                    'state': '_achievement_monthly_state.json', 'timeout_h': 3, 'before': 'appeal'},
+    # 2026-12-22：achievement_monthly.bat 被 Avast 判 IDP.Generic 隔離（連排程一起刪、檔名被鎖），
+    # 兩支都改成同內容的 *_monthly_chain.py，由 python.exe 直接跑、不經 cmd／bat。'bat' 鍵沿用只是當顯示名稱。
+    'appeal': {'bat': 'appeal_monthly_chain.py', 'log': 'appeal_monthly.log',
+               'state': '_appeal_monthly_state.json', 'timeout_h': 2, 'before': None, 'py': True},
+    'achievement': {'bat': 'achievement_monthly_chain.py', 'log': 'achievement_monthly.log',
+                    'state': '_achievement_monthly_state.json', 'timeout_h': 3, 'before': 'appeal', 'py': True},
 }
+PY_EXE = os.path.join(os.path.dirname(sys.executable), 'python.exe')
 MONTH_DAY = 20          # 原排程「每月 20 日」
 MAX_FAILS = 3           # 同一個月內最多自動重試次數
 LOCK_WAIT_MIN = 60      # 等 derivs／law010 釋放月包快取鎖的上限
@@ -210,7 +213,8 @@ def run_bat(job, log):
     """cmd /c 跑原 .bat（它自己把輸出 >> 進 log）；逾時 taskkill /T 整棵樹，別留下孤兒 python／npx。"""
     hours = JOBS[job]['timeout_h']
     t0 = time.time()
-    p = subprocess.Popen(['cmd.exe', '/d', '/c', path_of(job, 'bat')], cwd=HERE,
+    argv = [PY_EXE, path_of(job, 'bat')] if JOBS[job].get('py') else ['cmd.exe', '/d', '/c', path_of(job, 'bat')]
+    p = subprocess.Popen(argv, cwd=HERE,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          creationflags=NO_WIN)
     try:
@@ -297,7 +301,7 @@ def main(argv=None):
         log(f'❌ 等月包快取鎖 {LOCK_WAIT_MIN} 分鐘仍被佔用，本次放棄')
         return finish(job, 1, 0.0, False, log)
     try:
-        log(f'開跑：{why}；cmd /c {JOBS[job]["bat"]}')
+        log(f'開跑：{why}；{"python" if JOBS[job].get("py") else "cmd /c"} {JOBS[job]["bat"]}')
         rc, mins = run_bat(job, log)
     finally:
         release_lock()

@@ -341,6 +341,11 @@
   `--check`／`--force`／`--force-next` 同 derivs launcher。兩支 .bat 與 `achievement_stats.py`／`highvalue_stats.py`／
   `corp_reps.py` 仍是主 checkout 未入 git 的本機檔（repo 公開，.bat 含 Cloudflare account id）。原「每月 20 日 04:00／04:40」
   的月更型觸發，雷晚上關機後開機補跑不穩定（10/20 有補、10/31 與 11/5 沒補）。
+  **2026-12-22 更新**：`achievement_monthly.bat` 在 12-21 09:04 被 Avast 判 `IDP.Generic` 隔離，排程一起被刪、檔名被鎖
+  （查 `C:\ProgramData\Avast Software\Avast\chest\index.xml`）。achievement 那條鏈已改成 `scripts/achievement_monthly_chain.py`
+  （步驟與「失敗即中止」語意同原 .bat；wrangler 部署多加 15 分鐘逾時＋重試一次），launcher 用 `python.exe` 直接跑、
+  不經 cmd。**不要再用 .bat 重建**；這支同樣未入 git（含 Cloudflare account id）。appeal 同一天也改成
+  `scripts/appeal_monthly_chain.py`（排程實跑驗過）；舊的 `appeal_monthly.bat` 還留在原地但已沒有人呼叫，不要手動去跑它。
 - **月包快取互斥鎖 `scripts/pipeline_lock.py`**：`.judgment_work/pipeline.lock`（JSON pid/owner/started_at；O_EXCL 建立；
   pid 不在或超過 12 小時當殘留自動清；等不到回 False）。四支會動月包的排程都 import 它：本 repo 的
   `judgment_derivs_daily.py`、`stats_monthly_daily.py`；lawyer-dashboard-clean 的 `sync_judgment_match_daily.py`、
