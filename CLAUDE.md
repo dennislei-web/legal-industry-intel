@@ -469,6 +469,18 @@
 - 年度注意：asialaw 站上不標年度，2026 版約每年 9 月發布，發布後把 `scrape_asialaw` 的
   year 改掉重跑；IFLR 年度自頁面「YYYY Edition」自動抓
 
+## 標案計畫主持人（GRB 比對，無 migration）
+
+- 採購網公告**沒有**主持人欄位；`scripts/grb_tender_hosts.py` 拿事務所得標、案名含「研究」的標案去比對
+  政府研究資訊系統 GRB → 靜態檔 `public/data/gov_tender_hosts.json`（tender_key → 得標所 → 主持人＋GRB id）
+- 前端 `ensureGovHosts()`／`govHostOf()`：事務所與律師 modal 的標案表加「計畫主持人」欄（整張表都查無就不出欄）、
+  政府標案頁寫在得標廠商下方。**只作明細參考，不拿來做個人歸戶或排名**（一件常列多位、可能是所外學者）
+- 2026-12-25 首次比對：案名含「研究」288 列，其中 95 列只是機關名稱（核能研究所、醫學研究部…）、實際研究案 193 列，
+  查到主持人 112 列。能源署「強化我國能源法律事務推動計畫」GRB 只有 107 年度（衍義），眾博得標的 5 件查無
+- 認定要三項都成立：案名相符＋GRB 執行單位＝得標所＋年度相差 ≤1 年；`--review` 會列出未採用的近似結果供人工看
+- GRB 端點 `POST grbdef.stpi.niar.org.tw/searcher`（單筆 `/searcher/{id}`）；`rowsPerPage` 只能 10／50，20 會回 500
+- 無排程：標案月更後想補新案，手動重跑腳本再 commit JSON
+
 ## 010 合作律師 tab（migration 073）
 
 - 律師區子頁 `law010`（喆律校友會旁）：法律010 平台合作律師 × MOJ 現職所 × 官方案量
