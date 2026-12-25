@@ -1041,21 +1041,21 @@
             <button class="sub-tab-btn" data-kind="pt">專利</button>
           </div>
           <div id="lwTipoList"><div class="loading">載入中</div></div>
-          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">TIPO 開放資料最新年度（民國 <span id="lwTipoYear">-</span> 年）申請案；含非律師代理人。完整排行與搜尋見 <a href="#" onclick="gotoTab('industry','nonlit');return false;" style="color:var(--blue);">產業分析＞商標專利</a>。</div>
+          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">TIPO 開放資料最新年度（民國 <span id="lwTipoYear">-</span> 年）申請案；含非律師代理人。「律師」標記＝智慧局登記身分為律師，或姓名與事務所皆與律師名冊相符（事務所不同者經人工確認才標）。完整排行與搜尋見 <a href="#" onclick="gotoTab('industry','nonlit');return false;" style="color:var(--blue);">產業分析＞商標專利</a>。</div>
         </div>
         <div class="card" style="grid-column:1/-1;">
           <div class="card-title">&#128142; 跨界影響力 — 獨董與政府標案</div>
           <div style="font-size:0.78rem;font-weight:600;color:var(--gold);margin:6px 0 4px;">上市櫃獨立董事席次 TOP 10</div>
           <div id="lwIndepList"><div class="loading">載入中</div></div>
           <div style="display:flex;align-items:center;gap:8px;margin:14px 0 4px;">
-            <span style="font-size:0.78rem;font-weight:600;color:var(--blue);">政府標案得標 TOP 10</span>
+            <span style="font-size:0.78rem;font-weight:600;color:var(--blue);">政府標案得標 TOP 10（歷年累積）</span>
             <div class="sub-tabs" id="lwGovTabs" style="display:flex;gap:4px;">
               <button class="sub-tab-btn active" data-sort="wins">標數</button>
               <button class="sub-tab-btn" data-sort="amount">金額</button>
             </div>
           </div>
           <div id="lwGovList"><div class="loading">載入中</div></div>
-          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">獨董＝簡歷覆核確認之律師席次（含興櫃）；標案＝一人所＋個人名義投標歸戶，同名律師會合併；金額僅計已公開決標者。</div>
+          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">獨董＝簡歷覆核確認之律師席次（含興櫃）；標案＝2000 年起歷年得標累積，一人所＋個人名義投標歸戶，同名律師會合併；金額僅計已公開決標者。</div>
         </div>
       </div>
     </div>
@@ -1370,14 +1370,14 @@
           <div style="font-size:0.78rem;font-weight:600;color:var(--gold);margin:6px 0 4px;">上市櫃獨董席次 TOP 10 事務所</div>
           <div id="foIndepList"><div class="loading">載入中</div></div>
           <div style="display:flex;align-items:center;gap:8px;margin:14px 0 4px;">
-            <span style="font-size:0.78rem;font-weight:600;color:var(--blue);">政府標案得標 TOP 10 事務所</span>
+            <span style="font-size:0.78rem;font-weight:600;color:var(--blue);">政府標案得標 TOP 10 事務所（歷年累積）</span>
             <div class="sub-tabs" id="foGovTabs" style="display:flex;gap:4px;">
               <button class="sub-tab-btn active" data-sort="wins">標數</button>
               <button class="sub-tab-btn" data-sort="amount">金額</button>
             </div>
           </div>
           <div id="foGovList"><div class="loading">載入中</div></div>
-          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">獨董＝簡歷覆核確認之律師席次歸戶現任所；標案＝投標名稱截到「事務所」歸戶（分所合併）；金額僅計已公開決標者。</div>
+          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">獨董＝簡歷覆核確認之律師席次歸戶現任所；標案＝2000 年起歷年得標累積，投標名稱截到「事務所」歸戶（分所合併）；金額僅計已公開決標者。</div>
         </div>
       </div>
     </div>
@@ -17612,7 +17612,7 @@ async function nlLoadRank() {
     ]);
     if (ag.error || fm.error) throw (ag.error || fm.error);
     agBody.innerHTML = (ag.data && ag.data.length) ? ag.data.map((r, i) =>
-      `<tr><td>${i + 1}</td><td>${escHtml(r.agent_name)}${r.is_lawyer ? ' <span style="color:var(--gold);font-size:0.72rem;">律師</span>' : ''}</td><td style="font-size:0.78rem;color:var(--text-muted);">${escHtml(r.identity && !r.is_lawyer ? r.identity : '') || (r.is_lawyer ? '' : '名簿外')}${r.firm ? '／' + escHtml(r.firm) : ''}</td><td style="text-align:right;font-weight:600;">${r.cases.toLocaleString()}</td></tr>`).join('')
+      `<tr><td>${i + 1}</td><td>${escHtml(r.agent_name)}${r.is_lawyer ? ' <span style="color:var(--gold);font-size:0.72rem;">律師</span>' : ''}</td><td style="font-size:0.78rem;color:var(--text-muted);">${escHtml(r.identity && r.identity !== '律師' ? r.identity : '') || (r.is_lawyer ? '' : '名簿外')}${r.firm ? '／' + escHtml(r.firm) : ''}</td><td style="text-align:right;font-weight:600;">${r.cases.toLocaleString()}</td></tr>`).join('')
       : '<tr><td colspan="4" style="color:var(--text-muted);">此年份尚無資料</td></tr>';
     fmBody.innerHTML = (fm.data && fm.data.length) ? fm.data.map((r, i) =>
       `<tr><td>${i + 1}</td><td>${escHtml(r.firm)}</td><td style="text-align:right;">${r.agents_n}</td><td style="text-align:right;font-weight:600;">${r.cases.toLocaleString()}</td></tr>`).join('')
