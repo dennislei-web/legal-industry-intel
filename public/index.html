@@ -2911,9 +2911,9 @@
     <!-- ==================== TAB: LAWYERS ==================== -->
     <div id="tab-lawyers" class="tab-content">
       <div class="kpi-grid" id="lawyerKpis" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:16px;">
-        <div class="kpi-card"><div class="kpi-label">律師總數（合併）</div><div class="kpi-value" id="kpiMergedTotal">-</div><div class="kpi-sub" id="kpiMergedSub">載入中</div></div>
+        <div class="kpi-card" title="法務部名冊全部筆數（含推定除名、喪失資格、未執業、停職中）＋只出現在全聯會或 Lawsnote 的律師（多為歷史裁判書上的律師；另有少量因同名編號、異體字未對上的重複）。現役人數請看「法務部 (MOJ)」" style="cursor:help;"><div class="kpi-label">律師總數（合併）</div><div class="kpi-value" id="kpiMergedTotal">-</div><div class="kpi-sub" id="kpiMergedSub">載入中</div></div>
         <div class="kpi-card"><div class="kpi-label">三者皆有</div><div class="kpi-value" id="kpiMergedAll3" style="color:var(--green);">-</div><div class="kpi-sub">MOJ + 全聯會 + Lawsnote</div></div>
-        <div class="kpi-card"><div class="kpi-label">法務部 (MOJ)</div><div class="kpi-value" id="kpiMergedMoj" style="color:var(--purple);">-</div><div class="kpi-sub">現役登錄律師</div></div>
+        <div class="kpi-card"><div class="kpi-label">法務部 (MOJ)</div><div class="kpi-value" id="kpiMergedMoj" style="color:var(--purple);">-</div><div class="kpi-sub" title="只計名冊狀態「正常」者；不含推定除名、喪失資格、未執業、停職中（與律師總覽同口徑）">現役登錄律師（狀態正常）</div></div>
         <div class="kpi-card"><div class="kpi-label">全聯會</div><div class="kpi-value" id="kpiMergedTwba" style="color:var(--blue);">-</div><div class="kpi-sub">律師公會名冊</div></div>
         <div class="kpi-card"><div class="kpi-label">Lawsnote</div><div class="kpi-value" id="kpiMergedLawsnote" style="color:var(--orange);">-</div><div class="kpi-sub">enrichment：專長標籤/個人頁</div></div>
       </div>
@@ -6626,15 +6626,19 @@ async function loadLawyers() {
 
 async function loadMergedKpis() {
   // 用 cache 表快速載入（避免 5 次 lawyers_combined count 查詢）
-  const { data: statsCache } = await db.from('lawyer_stats_cache').select('key, value');
+  // 法務部卡＝狀態「正常」，與總覽 kpiRegistryCount 同口徑；不用 stats.has_moj（名冊全部筆數，含推定除名／喪失資格／未執業／停職）
+  const [{ data: statsCache }, moj] = await Promise.all([
+    db.from('lawyer_stats_cache').select('key, value'),
+    db.from('moj_lawyers').select('id', { count: 'exact', head: true }).eq('state_desc', '正常'),
+  ]);
   const stats = {};
   if (statsCache) statsCache.forEach(s => stats[s.key] = s.value);
 
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v != null ? Number(v).toLocaleString() : '0'; };
   set('kpiMergedTotal', stats.total);
-  document.getElementById('kpiMergedSub').textContent = '三源去重合併';
+  document.getElementById('kpiMergedSub').textContent = '三源合併，含非現役與歷史名單';
   set('kpiMergedAll3', stats.all_three);
-  set('kpiMergedMoj', stats.has_moj);
+  document.getElementById('kpiMergedMoj').textContent = moj.count != null ? moj.count.toLocaleString() : '-';
   set('kpiMergedTwba', stats.has_twba);
   set('kpiMergedLawsnote', stats.has_lawsnote);
 }
