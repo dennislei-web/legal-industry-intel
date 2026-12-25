@@ -8120,6 +8120,22 @@ function soloFirmKey(firmName) {
   return m ? m[1] : (firmName || '');
 }
 // 政府標案金額顯示（元 → 萬/億）
+// 標案計畫主持人（GRB 比對，scripts/grb_tender_hosts.py 產靜態 JSON；僅案名含「研究」的事務所得標案，實際研究案約六成查得到）
+// 只作明細參考，不用於個人歸戶或排名：一件常列多位主持人，也可能是所外學者。載入失敗時回空物件、不影響標案明細
+let _govHostsP = null;
+function ensureGovHosts() {
+  return _govHostsP || (_govHostsP = fetch('data/gov_tender_hosts.json?v=' + Date.now())
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(d => d.tenders || {})
+    .catch(e => { console.log('gov tender hosts error:', e); _govHostsP = null; return {}; }));
+}
+// 回傳 {hosts, grb} 或 undefined；共同得標時各所各自對應
+const govHostOf = (map, tenderKey, firmName) => map?.[tenderKey]?.[firmName];
+const govHostHtml = h => h
+  ? `<a href="https://www.grb.gov.tw/search/planDetail?id=${Number(h.grb)}" target="_blank" rel="noopener" style="color:var(--blue);" title="在政府研究資訊系統（GRB）查看這個計畫">${escHtml(h.hosts.join('、'))}</a>`
+  : '<span style="color:var(--text-muted);">-</span>';
+const GOV_HOST_NOTE = '計畫主持人取自政府研究資訊系統（GRB），只比對案名含「研究」的標案；「-」＝未比對或查無登記，不代表沒有主持人';
+
 function fmtGovAmt(v) {
   if (!v) return '金額未公開';
   return v >= 1e8 ? (v / 1e8).toFixed(2) + ' 億' : Math.round(v / 1e4).toLocaleString() + ' 萬';
@@ -8965,7 +8981,7 @@ async function showFirmDetail(firmName) {
   const pGov = (async () => {
     try {
       const { data: gt } = await db.from('gov_tender_firms')
-        .select('firm_name, is_winner, award_amount, gov_tenders(title, unit_name, award_year, award_date)')
+        .select('tender_key, firm_name, is_winner, award_amount, gov_tenders(title, unit_name, award_year, award_date)')
         .or(`firm_name.eq.${firmName},firm_name.like.${firmName}%`)
         .range(0, 999);
       return (gt || []).filter(r => r.gov_tenders);
@@ -8982,8 +8998,8 @@ async function showFirmDetail(firmName) {
     } catch (e) { console.log('firm tipo stats error:', e); return []; }
   })();
 
-  const [lawRes, firmStats, dedupRows, firmIndep, govRows, tipoFm] =
-    await Promise.all([pLawyers, pFirmStats, pDedup, pIndep, pGov, pTipo, pLeaderOv, pLawyerFlags]);
+  const [lawRes, firmStats, dedupRows, firmIndep, govRows, tipoFm, govHosts] =
+    await Promise.all([pLawyers, pFirmStats, pDedup, pIndep, pGov, pTipo, ensureGovHosts(), pLeaderOv, pLawyerFlags]);
   if (firmName !== _currentFirmName) return; // 等待期間已切到別的所
   if (lawRes.error) { bodyEl.innerHTML = `<div style="color:var(--red);">查詢失敗: ${lawRes.error.message}</div>`; return; }
   let allLawyers = lawRes.rows;
@@ -9012,6 +9028,7 @@ async function showFirmDetail(firmName) {
   const govWins = govRows.filter(r => r.is_winner)
     .sort((a, b) => (b.gov_tenders.award_date || '').localeCompare(a.gov_tenders.award_date || ''));
   const govAmtSum = govWins.reduce((s, r) => s + (r.award_amount || 0), 0);
+  const govHasHost = govWins.some(r => govHostOf(govHosts, r.tender_key, r.firm_name));
   const govWins5 = govWins.filter(r => r.gov_tenders.award_year >= new Date().getFullYear() - 4);
 
   // 官方訴訟戰力排除同名不明者與已除名者（已除名＝非現任名冊，口徑同人數統計）
@@ -9154,15 +9171,16 @@ async function showFirmDetail(firmName) {
       ${govWins.length ? `
       <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
         <table>
-          <thead><tr><th style="width:52px;">年度</th><th>機關</th><th>案名</th><th style="width:90px;text-align:right;">決標金額</th></tr></thead>
+          <thead><tr><th style="width:52px;">年度</th><th>機關</th><th>案名</th>${govHasHost ? '<th style="width:84px;">計畫主持人</th>' : ''}<th style="width:90px;text-align:right;">決標金額</th></tr></thead>
           <tbody>${govWins.map(r => `<tr>
             <td>${r.gov_tenders.award_year || '-'}</td>
             <td style="font-size:0.8rem;">${escHtml(r.gov_tenders.unit_name || '-')}</td>
             <td style="font-size:0.8rem;max-width:280px;">${escHtml(r.gov_tenders.title || '-')}</td>
+            ${govHasHost ? `<td style="font-size:0.8rem;">${govHostHtml(govHostOf(govHosts, r.tender_key, r.firm_name))}</td>` : ''}
             <td style="text-align:right;font-size:0.8rem;">${fmtGovAmt(r.award_amount)}</td>
           </tr>`).join('')}</tbody>
         </table>
-      </div>` : '<div style="font-size:0.82rem;color:var(--text-muted);">有投標紀錄但尚無得標。</div>'}
+      </div>${govHasHost ? `<div style="font-size:0.72rem;color:var(--text-muted);margin-top:6px;">${GOV_HOST_NOTE}</div>` : ''}` : '<div style="font-size:0.82rem;color:var(--text-muted);">有投標紀錄但尚無得標。</div>'}
     </div>
     ` : ''}
 
@@ -10220,7 +10238,7 @@ async function showLawyerDetail(name, certNumber) {
   }
 
   // 並行撈：MOJ 詳細、官方彙總（含 by_year/cats jsonb）、逐法院月紀錄（畫像圖表用）、配對關係
-  let moj = null, stat = null, pairs = null, yearTrend = null, causeStat = null, clientConc = null, indepDirs = [], govTen = [], tipoAg = [], exJud = [], lawyerChanges = [], amountRows = [], feeRows = [], bookRows = [];
+  let moj = null, stat = null, pairs = null, yearTrend = null, causeStat = null, clientConc = null, indepDirs = [], govTen = [], govHosts = {}, tipoAg = [], exJud = [], lawyerChanges = [], amountRows = [], feeRows = [], bookRows = [];
   const courtRows = [];
   const tasks = [
     db.from('lawyer_judgment_stats').select('*').eq('name', name).maybeSingle()
@@ -10231,6 +10249,7 @@ async function showLawyerDetail(name, certNumber) {
       .then(r => { tipoAg = r.data || []; }),
     db.from('gov_lawyer_tenders').select('*').eq('lawyer_name', name)
       .then(r => { govTen = r.data || []; }),
+    ensureGovHosts().then(m => { govHosts = m; }),
     db.from('lawyer_indep_directorships').select('*').eq('person_name', name)
       .in('verify_status', ['office_matched', 'lawyer_confirmed', 'cross_confirmed'])
       .then(r => { indepDirs = r.data || []; }),
@@ -10316,6 +10335,7 @@ async function showLawyerDetail(name, certNumber) {
   // 政府標案歸戶（一人所/個人名義；view 以姓名歸戶）
   const govWinsL = govTen.filter(r => r.is_winner)
     .sort((a, b) => (b.award_date || '').localeCompare(a.award_date || ''));
+  const govHasHostL = govWinsL.some(r => govHostOf(govHosts, r.tender_key, r.vendor_name));
 
   // 來源標籤
   const sources = [];
@@ -10419,15 +10439,16 @@ async function showLawyerDetail(name, certNumber) {
       ${govWinsL.length ? `
       <div class="table-wrap" style="max-height:220px;overflow-y:auto;">
         <table>
-          <thead><tr><th style="width:52px;">年度</th><th>機關</th><th>案名</th><th style="width:90px;text-align:right;">決標金額</th></tr></thead>
+          <thead><tr><th style="width:52px;">年度</th><th>機關</th><th>案名</th>${govHasHostL ? '<th style="width:84px;">計畫主持人</th>' : ''}<th style="width:90px;text-align:right;">決標金額</th></tr></thead>
           <tbody>${govWinsL.map(r => `<tr>
             <td>${r.award_year || '-'}</td>
             <td style="font-size:0.8rem;">${escHtml(r.unit_name || '-')}</td>
             <td style="font-size:0.8rem;max-width:280px;">${escHtml(r.title || '-')}</td>
+            ${govHasHostL ? `<td style="font-size:0.8rem;">${govHostHtml(govHostOf(govHosts, r.tender_key, r.vendor_name))}</td>` : ''}
             <td style="text-align:right;font-size:0.8rem;">${fmtGovAmt(r.award_amount)}</td>
           </tr>`).join('')}</tbody>
         </table>
-      </div>` : '<div style="font-size:0.82rem;color:var(--text-muted);">有投標紀錄但尚無得標。</div>'}
+      </div>${govHasHostL ? `<div style="font-size:0.72rem;color:var(--text-muted);margin-top:6px;">${GOV_HOST_NOTE}</div>` : ''}` : '<div style="font-size:0.82rem;color:var(--text-muted);">有投標紀錄但尚無得標。</div>'}
     </div>
     ` : ''}
 
@@ -16630,28 +16651,31 @@ async function loadGvBig() {
   const body = document.getElementById('gvBigBody');
   try {
     const { data, error } = await db.from('gov_tenders')
-      .select('unit_name, title, award_year, total_amount, gov_tender_firms(firm_name, is_winner)')
+      .select('tender_key, unit_name, title, award_year, total_amount, gov_tender_firms(firm_name, is_winner)')
       .not('total_amount', 'is', null)
       .order('total_amount', { ascending: false }).limit(10);
     if (error) throw error;
+    const hosts = await ensureGovHosts();
     body.innerHTML = (data || []).map((r, i) => `<tr>
       <td>${i + 1}</td>
       <td style="text-align:right;">${r.award_year || '-'}</td>
       <td style="font-size:0.8rem;">${escHtml(r.unit_name || '（定期彙送，機關未載）')}</td>
       <td style="font-size:0.8rem;max-width:320px;">${escHtml(r.title || '-')}</td>
       <td style="text-align:right;color:var(--gold);font-weight:600;">${govAmtHtml(Number(r.total_amount))}</td>
-      <td style="font-size:0.8rem;">${gvWinnersHtml(r.gov_tender_firms)}</td>
+      <td style="font-size:0.8rem;">${gvWinnersHtml(r.gov_tender_firms, r.tender_key, hosts)}</td>
     </tr>`).join('');
   } catch (e) { body.innerHTML = `<tr><td colspan="6" style="color:var(--red);">載入失敗：${escHtml(e.message || String(e))}</td></tr>`; }
 }
 
 // 得標廠商 cell：事務所可點開 modal（截主所名），其餘純文字
-function gvWinnersHtml(firms) {
+function gvWinnersHtml(firms, tenderKey, hostMap) {
   const w = (firms || []).filter(f => f.is_winner);
   if (!w.length) return '<span style="color:var(--text-muted);">-</span>';
   return w.map(f => {
     const m = f.firm_name.match(/^.+?事務所/);
-    return m ? firmLink(m[0], '', escHtml(f.firm_name)) : escHtml(f.firm_name);
+    const h = govHostOf(hostMap, tenderKey, f.firm_name);
+    return (m ? firmLink(m[0], '', escHtml(f.firm_name)) : escHtml(f.firm_name))
+      + (h ? `<div style="font-size:0.72rem;color:var(--text-muted);">計畫主持人：${govHostHtml(h)}</div>` : '');
   }).join('、');
 }
 
@@ -16665,7 +16689,7 @@ async function gvSearchRun() {
     const mt = document.getElementById('gvMethodSel').value;
     const sv = document.getElementById('gvSvcSel').value;
     let q = db.from('gov_tenders')
-      .select('unit_name, title, award_date, total_amount, award_method, service_type, gov_tender_firms(firm_name, is_winner)', { count: 'exact' })
+      .select('tender_key, unit_name, title, award_date, total_amount, award_method, service_type, gov_tender_firms(firm_name, is_winner)', { count: 'exact' })
       .order('award_date', { ascending: false, nullsFirst: false }).limit(50);
     if (kw) {
       const esc = kw.replace(/[%_,()]/g, '');
@@ -16675,7 +16699,7 @@ async function gvSearchRun() {
     if (mt === '__null') q = q.is('award_method', null);
     else if (mt) q = q.eq('award_method', mt);
     if (sv) q = q.eq('service_type', sv);
-    const { data, count, error } = await q;
+    const [{ data, count, error }, hosts] = await Promise.all([q, ensureGovHosts()]);
     if (error) throw error;
     meta.textContent = `共 ${(count || 0).toLocaleString()} 件符合，列出最近 ${Math.min(50, data ? data.length : 0)} 件（按決標日）`;
     body.innerHTML = (data || []).map(r => `<tr>
@@ -16685,7 +16709,7 @@ async function gvSearchRun() {
       <td style="font-size:0.78rem;white-space:nowrap;">${r.service_type ? `<span style="color:${GV_SVC_COLOR[GV_SVC_GROUP[r.service_type]] || 'inherit'};">&#9679;</span> ${escHtml(r.service_type)}` : '-'}</td>
       <td style="font-size:0.78rem;white-space:nowrap;">${r.award_method ? escHtml(r.award_method) : '<span style="color:var(--text-muted);">未載明</span>'}</td>
       <td style="text-align:right;color:var(--gold);">${r.total_amount ? govAmtHtml(Number(r.total_amount)) : '未公開'}</td>
-      <td style="font-size:0.8rem;">${gvWinnersHtml(r.gov_tender_firms)}</td>
+      <td style="font-size:0.8rem;">${gvWinnersHtml(r.gov_tender_firms, r.tender_key, hosts)}</td>
     </tr>`).join('') || '<tr><td colspan="7" style="color:var(--text-muted);">查無資料</td></tr>';
   } catch (e) { body.innerHTML = `<tr><td colspan="7" style="color:var(--red);">載入失敗：${escHtml(e.message || String(e))}</td></tr>`; }
 }
