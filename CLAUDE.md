@@ -541,6 +541,15 @@
   `loadFirmMapOnce` 改由本頁觸發）、人才流動快照=firm_flow_ranking 前5、TIPO 事務所、
   獨董/標案事務所榜）；`lawyers`/`offices` 改純名錄。訴訟市場剩 4 子分頁（市場趨勢已無
   律師活動量卡）。共用 helper：`rankListHtml()`／`initTipoCard()`／`gotoTab(sec,tab)`。
+- **2026-12-25 律師總覽年度篩選＋資料期間標籤**（純前端、無 migration）：頁頂 `ovYearBar` 選年度 → `_ovYear`
+  → `setOvYear()` 重載可切年度的卡；每張卡標題旁 `.yr-badge`（id=`yb-*`）寫明資料期間：藍＝可切年度（`ovBadge`）、
+  灰＝名冊現況快照、不隨年度變動（`ovSnapBadge`）、橘＝該年度無資料。**新增總覽卡片時必須帶標籤**。
+  - 裁判書類（平均出庭數／出庭 TOP10／訴訟領域）選年度走 `cause_lawyer_list(p_year)`（mig 263，已核對年度加總＝
+    `lawyer_judgment_stats.by_year`），同參數共用一次請求；活動量走 `lawyer_growth(p_anchor)`，預設錨點＝最近完整年
+  - 商標專利＝申請年（民國 112 起）；標案＝`award_year`；獨董只有現任席次，選年度＝該年就任者（興櫃無就任日）；
+    人數異動自 2026-07-03、法務部統計自 2026-03 起才有資料
+  - 性別／年齡／年資／規模／地區／前司法官沒有歷年快照，**不要拿現況名冊回推過去年度**（已退場者不在名冊，會有倖存者偏誤）；
+    地區分布母體＝公會名單 `lawyer_members`，與現役 KPI（法務部名冊）不同
 - **2026-07-15 人才流動併入異動追蹤**：原產業分析「人才流動」（`tab-firm-flow`，mig 083
   firm_flow_* RPC）4 區塊（累積 KPI／團隊出走矩陣／累積淨流排行／新血招募）整段搬進
   律師區「異動追蹤」（`tab-changes`）異動明細之後，內容完整保留、獨立 tab 已刪。

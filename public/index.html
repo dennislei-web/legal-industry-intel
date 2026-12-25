@@ -539,6 +539,20 @@
     .sec-chip { padding:4px 10px; background:var(--ghost-bg); border:1px solid var(--border); border-radius:6px; color:var(--text-muted); font-size:12px; cursor:pointer; font-family:inherit; white-space:nowrap; transition:all 0.15s; }
     .sec-chip:hover { border-color:var(--blue); color:var(--blue); }
 
+    /* 律師總覽：年度篩選列＋各卡資料期間標籤（藍＝可切年度、灰＝現況快照、橘＝該年度無資料） */
+    .yr-bar { display:flex; gap:6px 10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; padding:8px 12px; background:var(--bg-row); border:1px solid var(--border); border-radius:8px; }
+    .yr-bar-label { font-size:13px; font-weight:600; color:var(--text); white-space:nowrap; }
+    .yr-bar-hint { flex-basis:100%; font-size:0.72rem; color:var(--text-muted); }
+    .yr-bar select { padding:4px 8px; background:var(--bg-row); border:1px solid var(--border); border-radius:6px; color:var(--text-muted); font-size:12px; font-family:inherit; cursor:pointer; }
+    .yr-bar select.active { border-color:var(--tab-active-color); color:var(--tab-active-color); }
+    .yr-badge { display:inline-block; padding:2px 8px; border-radius:4px; font-size:0.72rem; font-weight:600; line-height:1.5; letter-spacing:0; text-transform:none; }
+    .yr-badge:empty { display:none; }
+    .yr-badge.yr-year { background:var(--blue-dim); color:var(--blue); }
+    .yr-badge.yr-now { background:var(--ghost-bg); color:var(--text-muted); border:1px solid var(--border); }
+    .yr-badge.yr-none { background:var(--orange-dim); color:var(--orange); }
+    .card-title > .yr-badge { margin-left:auto; text-align:right; }
+    .kpi-card > .yr-badge { margin-top:8px; }
+
     .jstat .desc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
     .jstat .desc-item { background: var(--bg-row); border-left: 3px solid var(--blue); border-radius: 6px; padding: 12px 14px; }
     .jstat .desc-item.top-1 { border-left-color: var(--purple); }
@@ -941,48 +955,59 @@
 
     <!-- ==================== TAB: OVERVIEW ==================== -->
     <div id="tab-overview" class="tab-content active">
+      <div class="yr-bar" id="ovYearBar">
+        <span class="yr-bar-label">&#128197; 資料年度</span>
+        <div class="sub-tabs" id="ovYearTabs" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+        <select id="ovYearMore" aria-label="更早年度"></select>
+        <div class="yr-bar-hint">每張卡的標籤＝該卡資料期間。選年度後，<b style="color:var(--blue);">藍色</b>標籤的卡改看該年；<b>灰色「現況」</b>是名冊當下快照，沒有歷年資料、不隨年度變動；<b style="color:var(--orange);">橘色</b>＝該年度沒有資料。</div>
+      </div>
       <div class="kpi-grid" id="overviewKpis" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));">
         <div class="kpi-card">
           <div class="kpi-label">法務部 (MOJ)</div>
           <div class="kpi-value" id="kpiRegistryCount" style="color:var(--purple);">-</div>
           <div class="kpi-sub" title="只計名冊狀態「正常」者；不含推定除名、喪失資格、未執業、停職中（2026-09-30 起改此口徑，原為名冊全部筆數）">現役登錄律師（狀態正常）</div>
+          <span class="yr-badge" id="yb-moj"></span>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">平均出庭數</div>
           <div class="kpi-value" id="kpiAvgCases" style="color:var(--orange);">-</div>
-          <div class="kpi-sub">公開裁判書 / 近 5 年</div>
+          <div class="kpi-sub" id="kpiAvgCasesSub">公開裁判書 / 近 5 年合計</div>
+          <span class="yr-badge" id="yb-avg"></span>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">法務部統計</div>
           <div class="kpi-value" id="kpiNewLawyers">-</div>
           <div class="kpi-sub" id="kpiNewLawyersSub">載入中...</div>
+          <span class="yr-badge" id="yb-guild"></span>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">資料來源數</div>
           <div class="kpi-value" id="kpiSources">-</div>
           <div class="kpi-sub" id="kpiSourcesSub">載入中...</div>
+          <span class="yr-badge" id="yb-sources"></span>
         </div>
         <div class="kpi-card" title="現行執業（狀態正常）× 前司法官比對（高/中信心，姓名去重）；審檢都做過者兩邊都算。來源＝裁判書署名比對＋總統府公報任免令考據（2000 前退場者）。屬下限估計：不具名的檢察官/檢察長年代與早年年輕轉任者難以全數辨識" style="cursor:help;">
           <div class="kpi-label">前司法官律師</div>
           <div class="kpi-value" id="kpiExJudicial" style="color:var(--blue);">-</div>
           <div class="kpi-sub" id="kpiExJudicialSub">載入中...</div>
+          <span class="yr-badge" id="yb-exj"></span>
         </div>
       </div>
 
       <div class="card" style="margin-bottom:16px;">
-        <div class="card-title">&#128101; 現役律師人數異動（每週）</div>
+        <div class="card-title">&#128101; 現役律師人數異動（每週） <span class="yr-badge" id="yb-flow"></span></div>
         <div id="headcountFlowSummary" style="font-size:0.8rem;color:var(--text-muted);margin:4px 0 8px;">載入中...</div>
-        <div class="chart-container" style="height:280px;"><canvas id="chartHeadcountFlow"></canvas></div>
+        <div class="chart-container" id="headcountFlowBox" style="height:280px;"><canvas id="chartHeadcountFlow"></canvas></div>
         <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">來源＝法務部律師名冊每日掃描的異動紀錄（2026-07-03 起追蹤）。新增＝名冊新出現的證號；復歸＝由非正常狀態轉回「正常」；退出＝由「正常」轉為推定除名／停職／未執業／喪失資格。7 月為首次掃描補登期（淡色），含早已發生、當時才發現的差異，不代表當月實際變動；推定除名＝名冊查無，偶有之後復歸。</div>
       </div>
 
       <div class="grid-2">
         <div class="card">
-          <div class="card-title">&#128200; 律師地區分布</div>
+          <div class="card-title">&#128200; 律師地區分布 <span class="yr-badge" id="yb-region"></span></div>
           <div class="chart-container"><canvas id="chartRegion"></canvas></div>
         </div>
         <div class="card">
-          <div class="card-title">&#9878;&#65039; 訴訟領域律師 TOP 10</div>
+          <div class="card-title">&#9878;&#65039; 訴訟領域律師 TOP 10 <span class="yr-badge" id="yb-ctl"></span></div>
           <div class="sub-tabs" id="ctlCatTabs" style="display:flex;gap:4px;flex-wrap:wrap;margin:8px 0;">
             <button class="sub-tab-btn active" data-cat="">全部</button>
             <button class="sub-tab-btn" data-cat="民事">民事</button>
@@ -994,34 +1019,34 @@
             <select id="ctlGroupSel" onchange="ctlLoadRank()" style="min-width:200px;"></select>
           </div>
           <div id="ctlList"><div class="loading">載入中</div></div>
-          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">近 5 年公開裁判書案由（下限估計、同名合併）；佔比＝該領域件數 ÷ 該律師全部出庭，可看出專攻或兼辦。</div>
+          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;"><span id="ctlScope"></span>公開裁判書案由（下限估計、同名合併）；佔比＝該領域件數 ÷ 該律師全部出庭，可看出專攻或兼辦。</div>
         </div>
       </div>
 
       <div class="grid-2">
         <div class="card">
-          <div class="card-title">&#128104; 性別分布</div>
+          <div class="card-title">&#128104; 性別分布 <span class="yr-badge" id="yb-gender"></span></div>
           <div class="chart-container"><canvas id="chartGender"></canvas></div>
         </div>
         <div class="card">
-          <div class="card-title">&#128197; 年齡分布</div>
+          <div class="card-title">&#128197; 年齡分布 <span class="yr-badge" id="yb-age"></span></div>
           <div class="chart-container"><canvas id="chartAge"></canvas></div>
         </div>
       </div>
       <div class="grid-2">
         <div class="card">
-          <div class="card-title">&#128188; 年資分布</div>
+          <div class="card-title">&#128188; 年資分布 <span class="yr-badge" id="yb-seniority"></span></div>
           <div class="chart-container"><canvas id="chartSeniority"></canvas></div>
         </div>
         <div class="card">
-          <div class="card-title">&#127919; 近 5 年出庭 TOP 10 律師</div>
-          <div style="font-size:0.72rem;color:var(--text-muted);margin-bottom:8px;">公開裁判書出庭數（下限估計）；同名律師為合併值。</div>
+          <div class="card-title">&#127919; 出庭 TOP 10 律師 <span class="yr-badge" id="yb-top"></span></div>
+          <div style="font-size:0.72rem;color:var(--text-muted);margin-bottom:8px;">公開裁判書出庭數（下限估計）；同名律師為合併值。選年度時列出的事務所是目前登錄單位，不是當年所屬。</div>
           <div id="lwTopActiveList"><div class="loading">載入中</div></div>
         </div>
       </div>
       <!-- 律師所在事務所規模分布（mig 244 lawyer_firm_size_dist） -->
       <div class="card" style="margin-bottom:16px;">
-        <div class="card-title">&#127970; 律師所在事務所規模分布</div>
+        <div class="card-title">&#127970; 律師所在事務所規模分布 <span class="yr-badge" id="yb-firmsize"></span></div>
         <div style="font-size:0.72rem;color:var(--text-muted);margin-bottom:8px;" id="lwFirmSizeNote">載入中…</div>
         <div class="grid-2" style="margin-bottom:0;">
           <div class="chart-container" style="height:280px;"><canvas id="chartLawyerFirmSize"></canvas></div>
@@ -1030,32 +1055,33 @@
       </div>
       <div class="grid-2">
         <div class="card">
-          <div class="card-title">&#128200; 律師活動量變化 · 近 3 年 vs 前 3 年</div>
-          <div style="font-size:0.72rem;color:var(--text-muted);margin-bottom:8px;">公開裁判書出現次數，非唯一案件數；同名律師為合併值。各地區活躍律師見 產業分析＞訴訟市場＞地區供需。</div>
+          <div class="card-title">&#128200; 律師活動量變化 · 近 3 年 vs 前 3 年 <span class="yr-badge" id="yb-growth"></span></div>
+          <div style="font-size:0.72rem;color:var(--text-muted);margin-bottom:8px;">公開裁判書出現次數，非唯一案件數；同名律師為合併值。各地區活躍律師見 產業分析＞訴訟市場＞地區供需。<span id="lwGrowthWarn" style="color:var(--orange);"></span></div>
           <div id="market_growthList" style="max-height:480px;overflow-y:auto;"></div>
         </div>
         <div class="card">
-          <div class="card-title">&#174;&#65039; 商標/專利代理人 TOP 10</div>
+          <div class="card-title">&#174;&#65039; 商標/專利代理人 TOP 10 <span class="yr-badge" id="yb-tipo"></span></div>
           <div class="sub-tabs" id="lwTipoTabs" style="display:flex;gap:4px;flex-wrap:wrap;margin:8px 0;">
             <button class="sub-tab-btn active" data-kind="tm">商標</button>
             <button class="sub-tab-btn" data-kind="pt">專利</button>
           </div>
           <div id="lwTipoList"><div class="loading">載入中</div></div>
-          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">TIPO 開放資料最新年度（民國 <span id="lwTipoYear">-</span> 年）申請案；含非律師代理人。「律師」標記＝智慧局登記身分為律師，或姓名與事務所皆與律師名冊相符（事務所不同者經人工確認才標）。完整排行與搜尋見 <a href="#" onclick="gotoTab('industry','nonlit');return false;" style="color:var(--blue);">產業分析＞商標專利</a>。</div>
+          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">TIPO 開放資料，年份＝申請年（民國 <span id="lwTipoYear">-</span> 年）；專利因發明公開滯後約 18 個月，114 年起不完整。含非律師代理人。「律師」標記＝智慧局登記身分為律師，或姓名與事務所皆與律師名冊相符（事務所不同者經人工確認才標）。完整排行與搜尋見 <a href="#" onclick="gotoTab('industry','nonlit');return false;" style="color:var(--blue);">產業分析＞商標專利</a>。</div>
         </div>
         <div class="card" style="grid-column:1/-1;">
           <div class="card-title">&#128142; 跨界影響力 — 獨董與政府標案</div>
-          <div style="font-size:0.78rem;font-weight:600;color:var(--gold);margin:6px 0 4px;">上市櫃獨立董事席次 TOP 10</div>
+          <div style="font-size:0.78rem;font-weight:600;color:var(--gold);margin:6px 0 4px;">上市櫃獨立董事席次 TOP 10 <span class="yr-badge" id="yb-indep"></span></div>
           <div id="lwIndepList"><div class="loading">載入中</div></div>
           <div style="display:flex;align-items:center;gap:8px;margin:14px 0 4px;">
-            <span style="font-size:0.78rem;font-weight:600;color:var(--blue);">政府標案得標 TOP 10（歷年累積）</span>
+            <span style="font-size:0.78rem;font-weight:600;color:var(--blue);">政府標案得標 TOP 10</span>
+            <span class="yr-badge" id="yb-gov"></span>
             <div class="sub-tabs" id="lwGovTabs" style="display:flex;gap:4px;">
               <button class="sub-tab-btn active" data-sort="wins">標數</button>
               <button class="sub-tab-btn" data-sort="amount">金額</button>
             </div>
           </div>
           <div id="lwGovList"><div class="loading">載入中</div></div>
-          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">獨董＝簡歷覆核確認之律師席次（含興櫃）；標案＝2000 年起歷年得標累積，一人所＋個人名義投標歸戶，同名律師會合併；金額僅計已公開決標者。</div>
+          <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;">獨董＝簡歷覆核確認之律師席次（含興櫃），均為現任席次；選年度時只列該年就任者，已卸任的查不到、興櫃席次無就任日期不列入。標案＝依決標年，2000 年起，一人所＋個人名義投標歸戶，同名律師會合併；金額僅計已公開決標者。</div>
         </div>
       </div>
     </div>
@@ -5090,6 +5116,7 @@ async function loadOverviewFast() {
   // 現役＝名冊狀態「正常」（2026-09-30 起；原 lawyers_combined.has_moj 會連推定除名／喪失資格／未執業／停職一起算，多約 220 人）
   const moj = await db.from('moj_lawyers').select('id', { count: 'exact', head: true }).eq('state_desc', '正常');
   document.getElementById('kpiRegistryCount').textContent = moj.count != null ? moj.count.toLocaleString() : '-';
+  ovRosterDate().then(d => ovSnapBadge('yb-moj', `現況 ${d}`, '法務部律師名冊最近一次核對日'));
 
   // 然後背景載入其餘的（圖表、統計等）
   loadOverview();
@@ -5273,7 +5300,9 @@ function buildSectionIndex(container) {
   bar.innerHTML = '<span class="sec-index-label">&#128278; 本頁區塊：</span>';
   cards.forEach((card, i) => {
     if (!card.id) card.id = (container.id || 'tab') + '_sec' + i;
-    const raw = card.querySelector(':scope > .chart-title, :scope > .card-title').textContent.trim().replace(/\s+/g, ' ').replace(/^[▶▼]\s*/, '');
+    const titleEl = card.querySelector(':scope > .chart-title, :scope > .card-title').cloneNode(true);
+    titleEl.querySelectorAll('.yr-badge').forEach(b => b.remove());   // 期間標籤不進 chip
+    const raw = titleEl.textContent.trim().replace(/\s+/g, ' ').replace(/^[▶▼]\s*/, '');
     const chip = document.createElement('button');
     chip.className = 'sec-chip';
     chip.textContent = raw.length > 16 ? raw.slice(0, 15) + '…' : raw;
@@ -5320,32 +5349,28 @@ async function loadOverview() {
   // 只在 loadOverviewFast 還沒設過時才用 cache 值（避免覆蓋即時查詢的結果）
   // 註：kpiRegistryCount 已改「狀態正常」口徑，不再用 stats.has_moj（名冊全部筆數）回填
 
-  // Guild total from industry_stats
-  const { data: guildStats } = await db.from('industry_stats').select('value')
-    .eq('stat_type', 'lawyer_count').is('region', null).order('year', { ascending: false }).limit(1);
-  const totalFromGuild = guildStats && guildStats[0] ? Number(guildStats[0].value) : 0;
-  document.getElementById('kpiNewLawyers').textContent = totalFromGuild.toLocaleString();
-  document.getElementById('kpiNewLawyersSub').textContent = '法務部統計總數';
+  // 法務部統計總數、平均出庭數：可切年度，見「律師總覽年度篩選」區段
+  loadOvGuildTotal();
+  loadOvAvgCases();
 
   // Data sources
   const { count: srcCount } = await db.from('data_sources').select('*', { count: 'exact', head: true }).eq('is_active', true);
   document.getElementById('kpiSources').textContent = srcCount != null ? srcCount : '0';
   document.getElementById('kpiSourcesSub').textContent = '資料來源';
+  ovSnapBadge('yb-sources', `現況 ${ovDate(new Date())}`, '目前啟用中的資料來源數');
 
   // 歷史名冊 KPI 由 loadOverviewFast() 以 is_historical 即時計數（mig 091），此處不再覆寫
-  try {
-    // 官方裁判書口徑（lawyer_judgment_stats，僅計近 5 年有出庭紀錄者）
-    const { data: avgOfficial } = await db.rpc('official_avg_cases');
-    if (avgOfficial != null) {
-      document.getElementById('kpiAvgCases').textContent = avgOfficial;
-    }
-  } catch(e) { console.log('avg_cases error:', e); }
 
   // Region distribution chart - using server-side aggregation
   try {
     const { data: regionData, error: regionErr } = await db.rpc('region_distribution');
     if (regionData?.length) {
       renderRegionChart(regionData.slice(0, 12));
+      // 來源＝公會名單（lawyer_members），與現役人數 KPI（法務部名冊）不同母體，標籤要寫明
+      const n = regionData.reduce((a, r) => a + Number(r.count || 0), 0);
+      const { data: src } = await db.from('data_sources').select('last_scraped_at').eq('scraper_name', 'twba_lawyers').limit(1);
+      ovSnapBadge('yb-region', `現況 ${ovDate(src?.[0]?.last_scraped_at)}・公會名單 ${n.toLocaleString()} 筆`,
+        '來源＝全聯會／各地公會名單的登錄地區，不是法務部名冊，總數與上方現役律師人數不同');
     } else {
       console.log('region_distribution error:', regionErr);
     }
@@ -5452,11 +5477,12 @@ function exJudLabelIndex(evt, chart) {
 }
 
 // 現役律師人數異動（每週）：moj_lawyer_changes 的 new_lawyer＋state_change 聚合；firm_change 不影響人數故不抓
+let _hcRows = null;   // 異動列快取：切年度時不重抓
 async function loadHeadcountFlowChart() {
   const sumEl = document.getElementById('headcountFlowSummary');
-  let rows;
-  try {
-    rows = await fetchAllPagesParallel((from, to, withCount) => db.from('moj_lawyer_changes')
+  let rows = _hcRows;
+  if (!rows) try {
+    rows = _hcRows = await fetchAllPagesParallel((from, to, withCount) => db.from('moj_lawyer_changes')
       .select('change_type, old_state, new_state, changed_at', withCount ? { count: 'exact' } : {})
       .in('change_type', ['new_lawyer', 'state_change'])
       .order('id', { ascending: true }).range(from, to), { prefetchPages: 2 });
@@ -5465,6 +5491,17 @@ async function loadHeadcountFlowChart() {
     if (sumEl) sumEl.textContent = '載入失敗';
     return;
   }
+  // 年度篩選（台北時間）；追蹤自 2026-07-03 起，更早年度沒有資料
+  const y = _ovYear;
+  const since = rows.length ? ovDate(rows[0].changed_at) : '';
+  if (y) rows = rows.filter(r => new Date(new Date(r.changed_at).getTime() + 8 * 3600e3).getUTCFullYear() === y);
+  document.getElementById('headcountFlowBox').style.display = rows.length ? '' : 'none';
+  if (y && !rows.length) {
+    if (sumEl) sumEl.textContent = `${y} 年沒有資料：名冊異動自 ${since} 起才開始追蹤。`;
+    ovBadge('yb-flow', `無 ${y} 年資料`, 'none');
+    return;
+  }
+  ovBadge('yb-flow', y ? `${y} 年・每週${y === ovThisYear() ? '（年初至今）' : ''}` : `${since} 起・每週`, 'year', `名冊異動自 ${since} 起追蹤`);
   // 以台北時間週一為週起點
   const weekKey = iso => {
     const d = new Date(new Date(iso).getTime() + 8 * 3600e3);
@@ -5497,7 +5534,7 @@ async function loadHeadcountFlowChart() {
   const post = all.map((k, i) => ({ k, x: w[i] })).filter(o => !isScan(o.k));
   const pIn = post.reduce((a, o) => a + o.x.add + o.x.back, 0), pOut = post.reduce((a, o) => a + o.x.out, 0);
   if (sumEl) {
-    sumEl.innerHTML = `追蹤以來累計淨增 <b style="color:var(--text);">${sign(cum)}</b> 人（含 7 月補登）`
+    sumEl.innerHTML = `${y ? y + ' 年' : '追蹤以來'}累計淨增 <b style="color:var(--text);">${sign(cum)}</b> 人${all.some(isScan) ? '（含 2026 年 7 月補登）' : ''}`
       + (post.length ? `；排除補登期後 ${post.length} 週：增 ${pIn}、減 ${pOut}，淨增 <b style="color:var(--text);">${sign(pIn - pOut)}</b>，約每月 ${sign(Math.round((pIn - pOut) / post.length * 52 / 12))} 人` : '');
   }
 
@@ -5505,7 +5542,7 @@ async function loadHeadcountFlowChart() {
   if (chartInstances.headcountFlow) chartInstances.headcountFlow.destroy();
   chartInstances.headcountFlow = new Chart(document.getElementById('chartHeadcountFlow').getContext('2d'), {
     data: {
-      labels: all.map(k => k.slice(5).replace('-', '/')),
+      labels: all.map((k, i) => (i && k.slice(0, 4) !== all[i - 1].slice(0, 4) ? k : k.slice(5)).replace(/-/g, '/')),   // 跨年那週帶年份，起始年寫在軸標題
       datasets: [
         { type: 'bar', label: '新增', data: w.map(x => x.add), backgroundColor: all.map(k => alpha('76,175,130', k)), stack: 's', yAxisID: 'y', order: 2 },
         { type: 'bar', label: '復歸正常', data: w.map(x => x.back), backgroundColor: all.map(k => alpha('79,142,247', k)), stack: 's', yAxisID: 'y', order: 2 },
@@ -5517,7 +5554,7 @@ async function loadHeadcountFlowChart() {
       responsive: true, maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       scales: {
-        x: { stacked: true, ticks: { color: txt, font: { size: 10 } }, grid: { color: 'transparent' } },
+        x: { stacked: true, title: { display: true, text: `${all[0].slice(0, 4)} 年（週一起算）`, color: txt, font: { size: 10 } }, ticks: { color: txt, font: { size: 10 } }, grid: { color: 'transparent' } },
         y: { stacked: true, title: { display: true, text: '每週人數', color: txt, font: { size: 10 } }, ticks: { color: txt, font: { size: 10 } }, grid: { color: 'rgba(255,255,255,0.05)' } },
         y1: { position: 'right', title: { display: true, text: '累計淨增', color: txt, font: { size: 10 } }, ticks: { color: txt, font: { size: 10 } }, grid: { display: false } }
       },
@@ -5539,7 +5576,7 @@ function renderRegionChart(data) {
   chartInstances.region = new Chart(ctx, {
     type: 'doughnut',
     data: {
-      labels: data.map(r => r.region),
+      labels: data.map(r => r.region || '未填地區'),
       datasets: [{
         data: data.map(r => r.count),
         backgroundColor: ['rgba(79,142,247,0.7)','rgba(76,175,130,0.65)','rgba(201,168,76,0.65)','rgba(155,126,216,0.6)','rgba(224,149,74,0.55)','rgba(69,183,209,0.5)','rgba(240,147,160,0.5)','rgba(130,160,190,0.4)','rgba(170,170,170,0.35)','rgba(130,160,190,0.25)'],
@@ -5596,6 +5633,13 @@ async function loadDemographicCharts() {
   } catch (e) { console.warn('moj_demographics 載入失敗:', e); }
   demo = demo || {};
   const birthYears = demo.birth_years || {}, licYears = demo.lic_years || {};
+  ovRosterDate().then(d => {
+    const text = `現況 ${d}・名冊 ${Number(demo.total || 0).toLocaleString()} 筆`;
+    const tip = '法務部名冊全部筆數，含推定除名、喪失資格、未執業、停職中，所以比現役人數多；';
+    ovSnapBadge('yb-gender', text, tip + '未登錄性別者不計');
+    ovSnapBadge('yb-age', text, tip + '年齡＝今年減出生年');
+    ovSnapBadge('yb-seniority', text, tip + '年資＝今年減律師證號年度');
+  });
 
   const chartOpts = (indexAxis) => ({
     responsive: true, maintainAspectRatio: false, indexAxis,
@@ -5677,6 +5721,7 @@ async function loadLawyerFirmSizeDist() {
     const firmRows = rows.filter(r => r.sort <= 7);
     const big = rows.filter(r => r.sort >= 5 && r.sort <= 7).reduce((a, r) => a + r.lawyers, 0);
     const small = rows.filter(r => r.sort <= 3).reduce((a, r) => a + r.lawyers, 0);
+    ovRosterDate().then(d => ovSnapBadge('yb-firmsize', `現況 ${d}`, '依法務部名冊目前登錄單位即時計算'));
     note.textContent = `現職律師 ${total.toLocaleString()} 位；在 5 人以下事務所 ${pct(small)}、11 人以上事務所 ${pct(big)}。單位口徑＝法務部名冊登錄單位（分所歸戶），即時計算。`;
     const colors = rows.map(r => r.sort <= 7 ? 'rgba(155,126,216,0.7)' : 'rgba(136,153,170,0.45)');
     if (chartInstances.lawyerFirmSize) chartInstances.lawyerFirmSize.destroy();
@@ -5968,20 +6013,153 @@ function rankListHtml(items, fmt) {
 }
 const govAmtHtml = a => a >= 1e8 ? (a / 1e8).toFixed(1) + ' 億' : Math.round(a / 1e4).toLocaleString() + ' 萬';
 
+// ---- 律師總覽：年度篩選＋各卡資料期間標籤 ----
+// _ovYear null＝預設（各卡自己的預設期間）；選了年度，有年度資料的卡改看該年，名冊快照類的卡維持現況並在標籤註明。
+// 新增卡片時：標題放 <span class="yr-badge" id="yb-…">，可切年度的在載入時呼叫 ovBadge()、快照類的呼叫 ovSnapBadge()。
+const OV_FIRST_YEAR = 2000;   // 裁判書 1996～1999 每年只收錄約 5 千件（2000 年起 4 萬件以上），不列入選單
+let _ovYear = null;
+const _ovSnap = {};           // 現況卡：標籤 id → [文字, 說明]
+let _ovLastYmP = null, _ovRosterP = null;
+const _ovYearLists = {};      // cause_lawyer_list 結果快取（同一年度平均出庭數、出庭 TOP10、訴訟領域「全部」共用一次請求）
+let _lwTipoReload = null;
+
+const ovThisYear = () => new Date(Date.now() + 8 * 3600e3).getUTCFullYear();
+const ovDate = v => v ? new Date(v).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }) : '';
+function ovBadge(id, text, kind, tip) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'yr-badge yr-' + kind;
+  el.textContent = text;
+  el.title = tip || '';
+}
+function ovSnapBadge(id, text, tip) {
+  _ovSnap[id] = [text, tip];
+  ovBadge(id, text + (_ovYear ? '・不隨年度變動' : ''), 'now', tip);
+}
+// 裁判書資料最新月（YYYYMM）
+function ovLastYm() {
+  if (!_ovLastYmP) _ovLastYmP = db.from('lawyer_judgment_stats').select('last_yyyymm')
+    .order('last_yyyymm', { ascending: false }).limit(1).then(({ data }) => data?.[0]?.last_yyyymm || '');
+  return _ovLastYmP;
+}
+// 名冊最近一次核對日
+function ovRosterDate() {
+  if (!_ovRosterP) _ovRosterP = db.from('moj_lawyers').select('page_checked_at').not('page_checked_at', 'is', null)
+    .order('page_checked_at', { ascending: false }).limit(1).then(({ data }) => ovDate(data?.[0]?.page_checked_at || new Date()));
+  return _ovRosterP;
+}
+// 裁判書類卡片的期間文字；預設窗與 cases_5yr 相同＝最新月往前共 60 個月
+async function ovCourtPeriod(y) {
+  const last = await ovLastYm();
+  const ly = Number(last.slice(0, 4)), lm = Number(last.slice(4));
+  if (y) return `${y} 年` + (y === ly && lm < 12 ? `（1～${lm} 月）` : '');
+  if (!last) return '近 5 年';
+  const from = new Date(Date.UTC(ly, lm - 60, 1));
+  return `近 5 年 ${from.getUTCFullYear()}/${from.getUTCMonth() + 1}～${ly}/${lm}`;
+}
+async function ovCourtBadge(id, y, hasData) {
+  const text = await ovCourtPeriod(y);
+  if (y !== _ovYear) return;
+  if (hasData) ovBadge(id, text, 'year', '司法院公開裁判書，依裁判年月');
+  else ovBadge(id, `無 ${y} 年資料`, 'none', '司法院公開裁判書約晚兩個月上架');
+}
+// 指定年度的律師出庭排行與合計（cause_lawyer_list RPC，mig 263；年度加總與 lawyer_judgment_stats.by_year 相同）
+function ovYearList(y, group, cat) {
+  const key = [y, group || '', cat || ''].join('|');
+  if (!_ovYearLists[key]) {
+    _ovYearLists[key] = db.rpc('cause_lawyer_list', { p_year: y, p_group: group || null, p_cat: cat || null, p_limit: 10 })
+      .then(({ data, error }) => { if (error) throw error; return data; });
+    _ovYearLists[key].catch(() => { delete _ovYearLists[key]; });   // 失敗不留快取，下次可重試
+  }
+  return _ovYearLists[key];
+}
+
+function initOvYearBar() {
+  const top = ovThisYear(), quick = [0, 1, 2, 3, 4].map(i => top - i);
+  const tabs = document.getElementById('ovYearTabs'), more = document.getElementById('ovYearMore');
+  tabs.innerHTML = '<button class="sub-tab-btn active" data-y="">預設期間</button>'
+    + quick.map(y => `<button class="sub-tab-btn" data-y="${y}" title="民國 ${y - 1911} 年">${y}</button>`).join('');
+  let opts = '<option value="">更早年度…</option>';
+  for (let y = top - 5; y >= OV_FIRST_YEAR; y--) opts += `<option value="${y}">${y}（民國 ${y - 1911}）</option>`;
+  more.innerHTML = opts;
+  tabs.onclick = e => { const b = e.target.closest('[data-y]'); if (b) setOvYear(Number(b.dataset.y) || null); };
+  more.onchange = () => setOvYear(Number(more.value) || null);
+}
+function setOvYear(y) {
+  if (y === _ovYear) return;
+  _ovYear = y;
+  const btns = document.querySelectorAll('#ovYearTabs .sub-tab-btn');
+  btns.forEach(b => b.classList.toggle('active', b.dataset.y === String(y || '')));
+  const more = document.getElementById('ovYearMore');
+  more.value = [...btns].some(b => b.classList.contains('active')) ? '' : String(y);
+  more.classList.toggle('active', !!more.value);
+  Object.entries(_ovSnap).forEach(([id, [text, tip]]) => ovSnapBadge(id, text, tip));
+  loadOvAvgCases();
+  loadOvGuildTotal();
+  loadHeadcountFlowChart();
+  loadLwTopActive();
+  loadLwGrowth();
+  if (_ctlGroups) ctlFillGroups(true);
+  if (_lwTipoReload) _lwTipoReload();
+  loadLwIndep();
+  loadLwGov();
+}
+
+// 平均出庭數 KPI：預設＝近 5 年合計（official_avg_cases）；選年度＝該年總件數 ÷ 該年有出庭的律師數
+async function loadOvAvgCases() {
+  const y = _ovYear, val = document.getElementById('kpiAvgCases'), sub = document.getElementById('kpiAvgCasesSub');
+  try {
+    let v = null, note = '近 5 年合計';
+    if (y) {
+      const r = await ovYearList(y);
+      if (r.lawyers) v = (r.total_cases / r.lawyers).toFixed(1);
+      note = `${y} 年 ${Number(r.lawyers).toLocaleString()} 位有出庭律師`;
+    } else {
+      const { data, error } = await db.rpc('official_avg_cases');
+      if (error) throw error;
+      v = data;
+    }
+    if (y !== _ovYear) return;
+    val.textContent = v != null ? v : '-';
+    sub.textContent = '公開裁判書 / ' + note;
+    ovCourtBadge('yb-avg', y, v != null);
+  } catch (e) {
+    if (y !== _ovYear) return;
+    val.textContent = '-';
+    sub.textContent = '載入失敗';
+    console.warn('平均出庭數載入失敗:', e);
+  }
+}
+
+// 法務部統計 KPI：取最新一筆；選年度＝該年最後一筆
+async function loadOvGuildTotal() {
+  const y = _ovYear;
+  let q = db.from('industry_stats').select('value, created_at').eq('stat_type', 'lawyer_count').is('region', null);
+  if (y) q = q.eq('year', y);
+  const { data, error } = await q.order('year', { ascending: false }).order('created_at', { ascending: false }).limit(1);
+  if (y !== _ovYear) return;
+  const r = data && data[0];
+  document.getElementById('kpiNewLawyers').textContent = r ? Number(r.value).toLocaleString() : '-';
+  document.getElementById('kpiNewLawyersSub').textContent = error ? '載入失敗' : '法務部統計總數';
+  if (r) ovBadge('yb-guild', `${ovDate(r.created_at)} 統計`, 'year', y ? `${y} 年最後一筆` : '最新一筆');
+  else ovBadge('yb-guild', y ? `無 ${y} 年資料` : '', 'none', '本站自 2026 年 3 月起每週收錄');
+}
+
 // ---- 律師總覽六張排行卡 ----
 let _lwRankLoaded = false;
 function loadLawyerRankCardsOnce() {
   if (_lwRankLoaded) return;
   _lwRankLoaded = true;
+  initOvYearBar();
   loadLawyerFirmSizeDist();  // 律師所在事務所規模分布（mig 244）
   loadExJudicialKpi();
   loadLwTopActive();
   loadLwGrowth();
   initCtlCard();
-  initTipoCard('lwTipoTabs', 'lwTipoList', 'lwTipoYear', false);
+  _lwTipoReload = initTipoCard('lwTipoTabs', 'lwTipoList', 'lwTipoYear', false, 'yb-tipo');
   loadLwIndep();
   loadLwGov();
-  wireGovSortTabs('lwGovTabs', loadLwGov);
+  wireGovSortTabs('lwGovTabs', () => loadLwGov());
 }
 
 // 前司法官律師 KPI（ex_judicial_overview_stats RPC，mig 144；judgment＋gazette 合併口徑）
@@ -5995,43 +6173,71 @@ async function loadExJudicialKpi() {
     document.getElementById('kpiExJudicial').textContent = Number(s.exj_total).toLocaleString();
     document.getElementById('kpiExJudicialSub').innerHTML =
       `法官 <b>${Number(s.judges).toLocaleString()}</b> · 檢察官 <b>${Number(s.prosecutors).toLocaleString()}</b>｜佔執業 ${pct}%`;
+    ovRosterDate().then(d => ovSnapBadge('yb-exj', `現況 ${d}`, '目前執業中、曾任法官或檢察官者'));
   } catch (e) {
     document.getElementById('kpiExJudicialSub').textContent = '載入失敗';
     console.warn('ex_judicial_overview_stats:', e);
   }
 }
 
-// 近 5 年出庭 TOP 10（lawyer_judgment_stats，mig 046；同名合併值）
+// 出庭 TOP 10（預設＝近 5 年 lawyer_judgment_stats，mig 046；選年度＝ovYearList；同名合併值）
 async function loadLwTopActive() {
-  const box = document.getElementById('lwTopActiveList');
+  const box = document.getElementById('lwTopActiveList'), y = _ovYear;
   try {
+    if (y) {
+      box.innerHTML = '<div class="loading">載入中</div>';
+      const { rows } = await ovYearList(y);
+      if (y !== _ovYear) return;
+      box.innerHTML = rankListHtml(rows, {
+        value: r => r.cases,
+        label: r => lwNameLink(r.name),
+        sub: r => r.firm_ambiguous ? '同名多人' : escHtml(r.firm_name || ''),
+      });
+      ovCourtBadge('yb-top', y, rows.length > 0);
+      return;
+    }
     const { data, error } = await db.from('lawyer_judgment_stats')
       .select('name, cases_5yr, top_court_5yr, n_courts_5yr')
       .order('cases_5yr', { ascending: false }).limit(10);
     if (error) throw error;
+    if (y !== _ovYear) return;
+    ovCourtBadge('yb-top', y, true);
     const shortCourt = c => (c || '').replace('臺灣', '').replace('地方法院', '地院').replace('高等法院', '高院');
     box.innerHTML = rankListHtml(data, {
       value: r => r.cases_5yr,
       label: r => lwNameLink(r.name),
       sub: r => escHtml(shortCourt(r.top_court_5yr)) + (r.n_courts_5yr ? `｜${r.n_courts_5yr} 法院` : ''),
     });
-  } catch (e) { box.innerHTML = rankFailMsg(e); }
+  } catch (e) { if (y === _ovYear) box.innerHTML = rankFailMsg(e); }
 }
 
 // 活動量成長/衰退榜（lawyer_growth RPC，自「訴訟市場＞市場趨勢」移入）
+// 近 3 年的最後一年＝所選年度；預設＝裁判書最近一個完整年
 async function loadLwGrowth() {
+  const y = _ovYear;
   try {
-    const { data, error } = await db.rpc('lawyer_growth', { p_anchor: 2025, p_min: 20, p_limit: 40 });
+    const last = await ovLastYm(), ly = Number(last.slice(0, 4)), lm = Number(last.slice(4));
+    if (!last) throw new Error('查無裁判書資料月份');
+    const a = y || (lm === 12 ? ly : ly - 1);
+    const partial = a === ly && lm < 12;
+    const { data, error } = await db.rpc('lawyer_growth', { p_anchor: a, p_min: 20, p_limit: 40 });
     if (error) throw error;
+    if (y !== _ovYear) return;
     renderMarketGrowth(data || []);
+    if (a > ly) ovBadge('yb-growth', `無 ${a} 年資料`, 'none');
+    else ovBadge('yb-growth', `${a - 2}～${a}${partial ? `/${lm}` : ''} vs ${a - 5}～${a - 3}`, 'year', '司法院公開裁判書，依裁判年月');
+    document.getElementById('lwGrowthWarn').textContent =
+      partial ? `${a} 年只到 ${lm} 月，成長會被低估、衰退會被高估。`
+        : a - 5 < OV_FIRST_YEAR ? '前 3 年含 2000 年以前，當時裁判書收錄極少，成長幅度不可靠。' : '';
   } catch (e) {
+    if (y !== _ovYear) return;
     const el = document.getElementById('market_growthList');
     if (el) el.innerHTML = rankFailMsg(e);
   }
 }
 
 // 訴訟領域律師 TOP 10（cause_top_lawyers RPC，mig 093；種類清單借 cause_supply_stats 依件數排序）
-let _ctlGroups = null, _ctlCat = '';  // '' ＝全部案類
+let _ctlGroups = null, _ctlCat = '', _ctlSeq = 0;  // _ctlCat '' ＝全部案類
 async function initCtlCard() {
   document.querySelectorAll('#ctlCatTabs .sub-tab-btn').forEach(btn => {
     btn.onclick = () => {
@@ -6048,35 +6254,51 @@ async function initCtlCard() {
     ctlFillGroups();
   } catch (e) { document.getElementById('ctlList').innerHTML = rankFailMsg(e); }
 }
-function ctlFillGroups() {
-  const sel = document.getElementById('ctlGroupSel');
+// keep＝切年度時保留已選種類；種類清單的件數是近 5 年，選了年度就不顯示，避免誤認為該年件數
+function ctlFillGroups(keep) {
+  const sel = document.getElementById('ctlGroupSel'), prev = keep ? sel.value : '';
+  const cnt = n => _ovYear ? '' : `（${Number(n).toLocaleString()} 件）`;
   // 預設＝「全部」（該案類加總；全部分頁＝全部案類），再下拉選種類；全部分頁的下拉列出各案類種類並標案類
   const list = (_ctlGroups || []).filter(g => !_ctlCat || g.cat === _ctlCat);
   const sum = list.reduce((a, g) => a + Number(g.total_cases || 0), 0);
-  sel.innerHTML = `<option value="" selected>全部${_ctlCat ? _ctlCat : '案類'}（${sum.toLocaleString()} 件）</option>` + list.map(g =>
-    `<option value="${escHtml(g.cause_group)}">${_ctlCat ? '' : escHtml(g.cat) + '｜'}${escHtml(g.cause_group)}（${Number(g.total_cases).toLocaleString()} 件）</option>`).join('');
+  sel.innerHTML = `<option value="" selected>全部${_ctlCat ? _ctlCat : '案類'}${cnt(sum)}</option>` + list.map(g =>
+    `<option value="${escHtml(g.cause_group)}">${_ctlCat ? '' : escHtml(g.cat) + '｜'}${escHtml(g.cause_group)}${cnt(g.total_cases)}</option>`).join('');
+  sel.value = prev;
   ctlLoadRank();
 }
 window.ctlLoadRank = async function() {
   const group = document.getElementById('ctlGroupSel').value;
   const box = document.getElementById('ctlList');
+  const y = _ovYear, seq = ++_ctlSeq;
   box.innerHTML = '<div class="loading">載入中</div>';
   try {
-    // group 空＝「全部」：該案類加總（_ctlCat 空＝全部案類，mig 245）；否則單一種類（mig 093）
-    const { data, error } = group
-      ? await db.rpc('cause_top_lawyers', { p_group: group, p_limit: 10 })
-      : await db.rpc('cause_top_lawyers_cat', { p_cat: _ctlCat || null, p_limit: 10 });
-    if (error) throw error;
+    let data, scope = '近 5 年';
+    if (y) {
+      const r = await ovYearList(y, group, group ? null : _ctlCat);
+      data = r.rows;
+      scope = `${y} 年共 ${Number(r.total_cases).toLocaleString()} 件、${Number(r.lawyers).toLocaleString()} 位律師；`;
+    } else {
+      // group 空＝「全部」：該案類加總（_ctlCat 空＝全部案類，mig 245）；否則單一種類（mig 093）
+      const res = group
+        ? await db.rpc('cause_top_lawyers', { p_group: group, p_limit: 10 })
+        : await db.rpc('cause_top_lawyers_cat', { p_cat: _ctlCat || null, p_limit: 10 });
+      if (res.error) throw res.error;
+      data = res.data;
+    }
+    if (seq !== _ctlSeq) return;   // 已改選其他年度／種類
+    document.getElementById('ctlScope').textContent = scope;
+    ovCourtBadge('yb-ctl', y, !y || (data || []).length > 0);
     const allCases = !group && !_ctlCat;
     box.innerHTML = rankListHtml(data || [], {
       value: r => r.cases,
       label: r => lwNameLink(r.name),
       sub: allCases ? null : r => '佔其出庭 ' + Math.round((r.share || 0) * 100) + '%',
     });
-  } catch (e) { box.innerHTML = rankFailMsg(e); }
+  } catch (e) { if (seq === _ctlSeq) box.innerHTML = rankFailMsg(e); }
 };
 
-// TIPO 代理排行卡（律師總覽＝個人、事務所總覽＝事務所；最新年度、tm/pt 切換）
+// TIPO 代理排行卡（律師總覽＝個人、事務所總覽＝事務所；預設最新年度、tm/pt 切換）
+// 傳 badgeId＝跟著律師總覽的年度篩選並標示期間；回傳重新載入函式
 let _tipoYearCache = null;
 async function tipoLatestYear() {
   if (_tipoYearCache) return _tipoYearCache;
@@ -6084,18 +6306,28 @@ async function tipoLatestYear() {
   _tipoYearCache = data && data[0] ? data[0].year_tw : null;
   return _tipoYearCache;
 }
-function initTipoCard(tabsId, listId, yearId, isFirm) {
+function initTipoCard(tabsId, listId, yearId, isFirm, badgeId) {
+  let cur = 'tm', seq = 0;
   const load = async (kind) => {
+    cur = kind;
+    const my = ++seq, y = badgeId ? _ovYear : null;
     const box = document.getElementById(listId);
     box.innerHTML = '<div class="loading">載入中</div>';
     try {
-      const year = await tipoLatestYear();
+      const year = y ? y - 1911 : await tipoLatestYear();
       if (!year) { box.innerHTML = '<div style="color:var(--text-muted);font-size:0.8rem;padding:8px 0;">無資料</div>'; return; }
       document.getElementById(yearId).textContent = year;
       const { data, error } = isFirm
         ? await db.from('tipo_firm_stats').select('firm,cases,agents_n').eq('kind', kind).eq('year_tw', year).order('cases', { ascending: false }).limit(10)
         : await db.from('tipo_agent_stats').select('agent_name,cases,firm,is_lawyer').eq('kind', kind).eq('year_tw', year).order('cases', { ascending: false }).limit(10);
       if (error) throw error;
+      if (my !== seq) return;
+      if (badgeId) {
+        // 申請年尚未過完，或專利發明公開滯後（約 18 個月）→ 件數不完整
+        const ad = year + 1911, partial = ad >= ovThisYear() || (kind === 'pt' && ad >= ovThisYear() - 1);
+        if (data?.length) ovBadge(badgeId, `${ad} 年（民國 ${year}）${partial ? '・尚未收齊' : ''}`, 'year', '依申請年；開放資料自民國 112 年起收錄');
+        else ovBadge(badgeId, `無 ${ad} 年資料`, 'none', '開放資料自民國 112 年（2023）起收錄');
+      }
       box.innerHTML = rankListHtml(data || [], isFirm ? {
         value: r => r.cases,
         label: r => escHtml(r.firm),
@@ -6105,7 +6337,7 @@ function initTipoCard(tabsId, listId, yearId, isFirm) {
         label: r => (r.is_lawyer ? lwNameLink(r.agent_name) + ' <span style="color:var(--gold);font-size:0.72rem;">律師</span>' : escHtml(r.agent_name)),
         sub: r => escHtml(r.firm || '名簿外'),
       });
-    } catch (e) { box.innerHTML = rankFailMsg(e); }
+    } catch (e) { if (my === seq) box.innerHTML = rankFailMsg(e); }
   };
   document.querySelectorAll('#' + tabsId + ' .sub-tab-btn').forEach(btn => {
     btn.onclick = () => {
@@ -6115,17 +6347,27 @@ function initTipoCard(tabsId, listId, yearId, isFirm) {
     };
   });
   load('tm');
+  return () => load(cur);
 }
 
 // 上市櫃獨董律師榜（firm_indep_directorships view＝簡歷覆核確認者，client-side 聚合 <1000 列）
+// 資料只有現任席次；選年度＝現任席次中該年就任者（appointed_date 民國 YYYMMDD，興櫃無此欄）
+let _lwIndepRows = null;
 async function loadLwIndep() {
-  const box = document.getElementById('lwIndepList');
+  const box = document.getElementById('lwIndepList'), y = _ovYear;
   try {
-    const { data, error } = await db.from('firm_indep_directorships')
-      .select('person_name, office_normalized').range(0, 4999);
-    if (error) throw error;
+    if (!_lwIndepRows) {
+      const { data, error } = await db.from('firm_indep_directorships')
+        .select('person_name, office_normalized, appointed_date').range(0, 4999);
+      if (error) throw error;
+      _lwIndepRows = data || [];
+    }
+    if (y !== _ovYear) return;
+    const rows = y ? _lwIndepRows.filter(r => r.appointed_date && Number(r.appointed_date.slice(0, 3)) + 1911 === y) : _lwIndepRows;
+    if (rows.length) ovBadge('yb-indep', y ? `${y} 年就任的現任席次 ${rows.length} 席` : `現任席次 ${rows.length} 席`, 'year', '只有現任席次；已卸任者不在資料內');
+    else ovBadge('yb-indep', `現任席次中無 ${y} 年就任者`, 'none', '只有現任席次；已卸任者不在資料內');
     const by = {};
-    (data || []).forEach(r => {
+    rows.forEach(r => {
       const e = by[r.person_name] = by[r.person_name] || { seats: 0, office: r.office_normalized };
       e.seats++;
     });
@@ -6151,14 +6393,40 @@ function wireGovSortTabs(tabsId, loader) {
   });
 }
 
-// 政府標案得標律師榜（gov_top_lawyers RPC，mig 093/094）；sort: wins=標數、amount=金額
-async function loadLwGov(sort = 'wins') {
+// 政府標案得標律師榜（預設＝歷年累積 gov_top_lawyers RPC，mig 093/094；選年度＝該決標年 gov_lawyer_tenders，
+// 每年 <100 列、client-side 聚合，排序與 RPC 相同）；標數/金額讀分頁按鈕
+let _lwGovSeq = 0;
+async function lwGovYearRows(y, byAmt) {
+  const { data, error } = await db.from('gov_lawyer_tenders').select('lawyer_name, award_amount')
+    .eq('award_year', y).eq('is_winner', true).range(0, 999);
+  if (error) throw error;
+  const by = {};
+  (data || []).forEach(r => {
+    const e = by[r.lawyer_name] = by[r.lawyer_name] || { name: r.lawyer_name, wins: 0, total_amount: null };
+    e.wins++;
+    if (r.award_amount != null) e.total_amount = (e.total_amount || 0) + Number(r.award_amount);
+  });
+  const amt = r => r.total_amount == null ? -1 : r.total_amount;   // 金額未公開者排最後
+  return Object.values(by).sort((a, b) => byAmt ? amt(b) - amt(a) || b.wins - a.wins : b.wins - a.wins || amt(b) - amt(a)).slice(0, 10);
+}
+async function loadLwGov() {
   const box = document.getElementById('lwGovList');
+  const sort = document.querySelector('#lwGovTabs .sub-tab-btn.active')?.dataset.sort || 'wins';
+  const y = _ovYear, seq = ++_lwGovSeq;
   box.innerHTML = '<div class="loading">載入中</div>';
   try {
-    const { data, error } = await db.rpc('gov_top_lawyers', { p_limit: 10, p_sort: sort });
-    if (error) throw error;
     const byAmt = sort === 'amount';
+    let data;
+    if (y) data = await lwGovYearRows(y, byAmt);
+    else {
+      const res = await db.rpc('gov_top_lawyers', { p_limit: 10, p_sort: sort });
+      if (res.error) throw res.error;
+      data = res.data;
+    }
+    if (seq !== _lwGovSeq) return;
+    if (!y) ovBadge('yb-gov', `2000～${ovThisYear()} 累積`, 'year', '依決標年累積');
+    else if (data.length) ovBadge('yb-gov', `${y} 年決標${y === ovThisYear() ? '（年初至今）' : ''}`, 'year', '依決標年');
+    else ovBadge('yb-gov', `無 ${y} 年資料`, 'none', '依決標年');
     box.innerHTML = rankListHtml(data || [], {
       value: r => Number(byAmt ? r.total_amount || 0 : r.wins),
       label: r => lwNameLink(r.name),
@@ -6170,7 +6438,7 @@ async function loadLwGov(sort = 'wins') {
         ? (r.total_amount ? govAmtHtml(Number(r.total_amount)) : '未公開')
         : Number(r.wins) + ' 標',
     });
-  } catch (e) { box.innerHTML = rankFailMsg(e); }
+  } catch (e) { if (seq === _lwGovSeq) box.innerHTML = rankFailMsg(e); }
 }
 
 // ---- 事務所總覽 ----
