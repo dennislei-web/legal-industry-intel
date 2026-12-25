@@ -3,7 +3,8 @@ MOJ 新站律師詳細頁 /lawyer/{資料雜湊值}：抓取＋解析（moj_deta
 
 頁面是公開資源（免驗證碼、免 cookie；2026-10-30 實測）。全頁約 1.4 MB，絕大部分是內嵌的
 大頭照 base64（offset ≈ 19.9 KB 起），所有欄位都在前 20 KB → 串流讀到 32 KB 或遇到 `data:image`
-就關連線，大頭照不下載、不存。Range 不支援。假雜湊回 404、0 byte。
+就關連線，大頭照不下載、不存。Range 不支援。假雜湊原本回 404、0 byte；
+2026-12-25 實測改回 302、0 byte、Location: /（兩種都當查無）。
 
 DOM（2026-10-30 抓頁確認）：每個欄位是一對 el-col：
   <div class="el-col …"><div><span>標籤</span></div></div>
@@ -65,7 +66,7 @@ def _read_head(resp):
 def fetch_detail(page_hash, session=None, timeout=(10, 30)):
     """回傳 (status, fields, note)：
       'ok'      → fields 為解析結果 dict
-      'missing' → HTTP 404 且 0 byte（官網對不存在雜湊的回應）
+      'missing' → HTTP 404 且 0 byte，或 302 轉回首頁且 0 byte（官網對不存在雜湊的回應，2026-12 起改成後者）
       'flaky'   → 連線錯誤／逾時／5xx／非預期回應／解析不到證號（無法斷定，呼叫端不可當異動）
     """
     if not HASH_RE.match(page_hash or ''):
@@ -78,6 +79,13 @@ def fetch_detail(page_hash, session=None, timeout=(10, 30)):
                 peek = r.raw.read(512, decode_content=True) or b''
                 # 0 byte＝官網「查無此雜湊」；有內容（IIS 錯誤頁等）＝路由本身變了，不能當查無
                 return ('missing', None, '') if not peek.strip() else ('flaky', None, 'HTTP 404 附錯誤頁')
+            if r.status_code == 302:
+                peek = r.raw.read(512, decode_content=True) or b''
+                loc = (r.headers.get('Location') or '').strip()
+                # 只認「轉回首頁＋0 byte」；轉去別頁（維護、錯誤、驗證頁）一律無法斷定
+                if loc in ('/', BASE, BASE + '/') and not peek.strip():
+                    return 'missing', None, ''
+                return 'flaky', None, 'HTTP 302 轉址'
             if r.status_code != 200:
                 return 'flaky', None, f'HTTP {r.status_code}'
             if 'html' not in (r.headers.get('Content-Type') or '').lower():
