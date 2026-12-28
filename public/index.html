@@ -20236,8 +20236,9 @@ function awRenderTopics() {
       <th class="aw-num">委任比例</th>
       <th class="aw-num">每場已收</th>
       <th class="aw-num">約成一場最多花<div class="aw-sub" style="font-weight:400;">打平線，粗估</div></th>
-      <th class="aw-num">想找律師的搜尋<div class="aw-sub" style="font-weight:400;">每月曝光</div></th>
-      <th class="aw-num">全部相關搜尋<div class="aw-sub" style="font-weight:400;">每月曝光</div></th>
+      <th class="aw-num">想找律師的搜尋<div class="aw-sub" style="font-weight:400;">我們的每月曝光</div></th>
+      <th class="aw-num">每 100 次搜尋<br>點到我們幾次<div class="aw-sub" style="font-weight:400;">只算我們排第一頁的字</div></th>
+      <th class="aw-num">全部相關搜尋<div class="aw-sub" style="font-weight:400;">我們的每月曝光</div></th>
       <th>對手在跑的素材</th></tr></thead>
     <tbody>${rows.map((t, i) => {
       const c = comps[i];
@@ -20252,6 +20253,9 @@ function awRenderTopics() {
            <td class="aw-num">${t.breakeven != null ? awWan(t.breakeven) : '—'}</td>`;
       const intent = t.gsc_intent_impr != null
         ? `${awInt(t.gsc_intent_impr)}<div class="aw-sub">我們拿到 ${awInt(t.gsc_intent_clicks)} 次點擊</div>` : `<span ${mut}>—</span>`;
+      const p1 = t.gsc_p1_searches == null ? `<span ${mut}>—</span>`
+        : !t.gsc_p1_searches ? `<span ${mut}>沒有排在第一頁的字</span>`
+        : `<strong>${(100 * t.gsc_p1_clicks / t.gsc_p1_searches).toFixed(1)} 次</strong><div class="aw-sub">每月約 ${awInt(t.gsc_p1_searches)} 次搜尋、點到 ${awInt(t.gsc_p1_clicks)} 次${t.gsc_p1_searches < 200 ? '<br>量少，參考就好' : ''}</div>`;
       const all = t.gsc_all_impr != null
         ? `${awInt(t.gsc_all_impr)}${t.gsc_pos != null ? `<div class="aw-sub">平均排第 ${Number(t.gsc_pos).toFixed(0)} 名</div>` : ''}` : `<span ${mut}>—</span>`;
       const compHtml = c.n
@@ -20261,6 +20265,7 @@ function awRenderTopics() {
         <td style="min-width:190px;">${name}${t.note ? `<div class="aw-sub">${escHtml(t.note)}</div>` : ''}${awTopicBreak(t.gsc_breakdown)}</td>
         ${zl}
         <td class="aw-num" title="${escHtml(t.gsc_top ? '代表的查詢字：' + t.gsc_top : '')}">${intent}</td>
+        <td class="aw-num" title="${escHtml(t.gsc_p1_queries ? '計入 ' + t.gsc_p1_queries + ' 個查詢字' : '')}">${p1}</td>
         <td class="aw-num">${all}</td>
         <td style="min-width:190px;">${compHtml}</td></tr>`;
     }).join('')}</tbody></table></div>
@@ -20269,6 +20274,7 @@ function awRenderTopics() {
       <div><strong>打平線</strong>：先前逐件對過辦案成本，全部新客平均約成一場的廣告成本在 14,000 元以內才不賠；各案型照每場已收的比例放大或縮小，是粗估。</div>
       <div><strong>刑事底下的細類</strong>：沒委任的諮詢沒有登記罪名，所以只有「已委任幾件、每件已收多少」，算不出各罪名的委任比例；罪名是用案由欄的關鍵字歸的。</div>
       <div><strong>搜尋</strong>：喆律七個品牌站 ${escHtml(gscPeriod)} 的 Search Console 月平均，只看得到我們有排名的字，排名差的案型會被低估。「想找律師的搜尋」＝查詢字含律師、諮詢、事務所、推薦、委任；滑鼠停在數字上看代表的查詢字。曝光是我們的連結出現的次數，不是市場搜尋量；同一次搜尋有幾個站同時出現會各算一次。</div>
+      <div><strong>每 100 次搜尋點到我們幾次</strong>：整個市場一共點了幾次，Google 不公開，所以用近似值。我們排在第一頁的字，每次有人搜我們都會被算一次曝光，那個字的曝光大約就是總搜尋次數；只算這些字，把點到我們任何一個站的次數除以搜尋次數。同一個字有幾個站都在第一頁時，搜尋次數只算一次。有些人搜了什麼都沒點，所以這個數字會比「佔全部點擊的比例」低一些；排在第二頁以後的字沒有算進來。</div>
       <div><strong>不分案型那一列的搜尋</strong>：只算真的在找律師或諮詢的字（免費諮詢、法律諮詢、地區＋律師、專業別、律師推薦）。查律師資料、法扶、只打「律師」兩個字、律師費用行情、指名某位律師這幾類另外列在案型名稱底下，沒有算進去；滑鼠停在各類上看代表的查詢字。</div>
       <div><strong>對手素材</strong>：只算追蹤的 ${nTracked} 家還在跑的素材${ref ? `（${escHtml(ref)} 查的）` : ''}；跑超過 60 天還沒停的，通常代表對手覺得有效。則數不是花費。</div>
     </div>`;
