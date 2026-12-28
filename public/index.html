@@ -19878,6 +19878,8 @@ const AW_SOURCES = [
     why: '單價變動慢，每季重讀一次，並重算花費估算。' },
 ];
 function awFirmShort(name) { return String(name || '').replace(/(國際)?(法律|律師)事務所$/, ''); }
+// 廣告分析各表的所名：點了開事務所視窗；包一層擋掉冒泡，點所名不會順便展開或收起整列
+function awFirmA(name, style = '') { return name ? `<span onclick="event.stopPropagation()">${firmLink(name, style, escHtml(awFirmShort(name)))}</span>` : ''; }
 async function awFetchAll(table, orderCol) {
   // PostgREST 單次最多 1000 列：逐頁讀，order 用唯一鍵
   const out = [];
@@ -20253,7 +20255,7 @@ function awRenderTopics() {
       const all = t.gsc_all_impr != null
         ? `${awInt(t.gsc_all_impr)}${t.gsc_pos != null ? `<div class="aw-sub">平均排第 ${Number(t.gsc_pos).toFixed(0)} 名</div>` : ''}` : `<span ${mut}>—</span>`;
       const compHtml = c.n
-        ? `<strong>${c.n}</strong> 則・${c.firms.length} 家${awBar(Math.min(c.n, maxComp), maxComp)}<div class="aw-sub">${c.old ? `其中 ${c.old} 則跑超過 60 天・` : ''}${c.firms.map(f => escHtml(awFirmShort(f))).join('、')}</div>`
+        ? `<strong>${c.n}</strong> 則・${c.firms.length} 家${awBar(Math.min(c.n, maxComp), maxComp)}<div class="aw-sub">${c.old ? `其中 ${c.old} 則跑超過 60 天・` : ''}${c.firms.map(f => awFirmA(f)).join('、')}</div>`
         : `<span ${mut}>沒有在跑的</span>`;
       return `<tr>
         <td style="min-width:190px;">${name}${t.note ? `<div class="aw-sub">${escHtml(t.note)}</div>` : ''}${awTopicBreak(t.gsc_breakdown)}</td>
@@ -20295,7 +20297,7 @@ function awRenderMaps(rowsAll) {
   const top = withDelta[0];
   const mine = withDelta.filter(r => self[r.firm]).sort((a, b) => Number(b.last.value) - Number(a.last.value))[0];
   const lead = top && mine
-    ? `<div class="aw-note" style="margin-bottom:8px;">${escHtml(awFirmShort(mine.firm))}${escHtml(mine.scope)} ${mine.days} 天多了 <strong>${awInt(mine.delta)}</strong> 則（平均每月 ${mine.perMonth.toFixed(1)} 則）；增加最快的是${escHtml(awFirmShort(top.firm))}${escHtml(top.scope)}，多了 <strong>${awInt(top.delta)}</strong> 則（平均每月 ${top.perMonth.toFixed(1)} 則）。</div>` : '';
+    ? `<div class="aw-note" style="margin-bottom:8px;">${awFirmA(mine.firm)}${escHtml(mine.scope)} ${mine.days} 天多了 <strong>${awInt(mine.delta)}</strong> 則（平均每月 ${mine.perMonth.toFixed(1)} 則）；增加最快的是${awFirmA(top.firm)}${escHtml(top.scope)}，多了 <strong>${awInt(top.delta)}</strong> 則（平均每月 ${top.perMonth.toFixed(1)} 則）。</div>` : '';
   const spons = rowsAll.flatMap(r => r.sponsored).sort((a, b) => (a.obs_date < b.obs_date ? 1 : -1));
   box.innerHTML = lead + `<div class="table-wrap" style="max-height:62vh;overflow-y:auto;"><table class="aw-tbl">
     <thead><tr><th>事務所</th><th>分所</th><th class="aw-num">評分</th><th class="aw-num">評論數</th><th>從第一次記錄到現在</th><th class="aw-num">平均每月增加</th><th>贊助版位</th></tr></thead>
@@ -20306,7 +20308,7 @@ function awRenderMaps(rowsAll) {
         ? `${escHtml(r.first.obs_date)} 是 ${awInt(r.first.value)} 則，${r.delta === 0 ? '沒變' : (r.delta > 0 ? '多 ' : '少 ') + awInt(Math.abs(r.delta)) + ' 則'}`
         : '<span style="color:var(--text-muted);">只有一次記錄</span>';
       return `<tr class="${self[r.firm] ? 'aw-self' : ''}">
-        <td style="white-space:nowrap;">${escHtml(awFirmShort(r.firm))}${self[r.firm] ? ' <span class="aw-tag">對照</span>' : ''}</td>
+        <td style="white-space:nowrap;">${awFirmA(r.firm)}${self[r.firm] ? ' <span class="aw-tag">對照</span>' : ''}</td>
         <td style="white-space:nowrap;">${escHtml(r.scope || '—')}</td>
         <td class="aw-num">${rating ? Number(rating.value).toFixed(1) : '—'}</td>
         <td class="aw-num"><strong>${awInt(r.last.value)}</strong><div class="aw-sub">${escHtml(r.last.obs_date)}</div></td>
@@ -20314,7 +20316,7 @@ function awRenderMaps(rowsAll) {
         <td class="aw-num">${r.perMonth != null ? r.perMonth.toFixed(1) + ' 則' + awBar(Math.max(0, r.perMonth), maxPm) : '—'}</td>
         <td>${sp && Number(sp.value) > 0 ? '<span class="aw-tag" style="color:var(--orange);border-color:var(--orange);">有看到</span>' : '<span style="color:var(--text-muted);">—</span>'}</td></tr>`;
     }).join('')}</tbody></table></div>` +
-    (spons.length ? `<div class="aw-note" style="margin-top:8px;"><strong>贊助版位觀察</strong>${spons.map(o => `<div>${escHtml(o.obs_date)}・${escHtml(awFirmShort(o.firm))}${o.scope ? '（' + escHtml(o.scope) + '）' : ''}：${escHtml(o.note || (Number(o.value) > 0 ? '有看到' : '沒看到'))}</div>`).join('')}</div>` : '') +
+    (spons.length ? `<div class="aw-note" style="margin-top:8px;"><strong>贊助版位觀察</strong>${spons.map(o => `<div>${escHtml(o.obs_date)}・${awFirmA(o.firm)}${o.scope ? '（' + escHtml(o.scope) + '）' : ''}：${escHtml(o.note || (Number(o.value) > 0 ? '有看到' : '沒看到'))}</div>`).join('')}</div>` : '') +
     `<div class="aw-note" style="margin-top:6px;">評論增加得快，可能是主動請客戶留的，不等於案量大；評論內容還沒讀。贊助版位是輪流出現的，同一個搜尋每次看到的不一定一樣，「沒看到」不代表沒買。</div>`;
 }
 function awRenderOwn() {
@@ -20362,7 +20364,7 @@ function awRenderLanding() {
     <div class="table-wrap" style="max-height:62vh;overflow-y:auto;"><table class="aw-tbl">
     <thead><tr><th>事務所</th><th>網域</th><th>第一步要客人做什麼</th><th>免費還是收費</th><th>導到哪個 LINE</th><th>把什麼當成效</th><th>特別的地方</th></tr></thead>
     <tbody>${rows.map(r => {
-      const firmCell = r.firm !== prev ? escHtml(awFirmShort(r.firm)) : '';
+      const firmCell = r.firm !== prev ? awFirmA(r.firm) : '';
       prev = r.firm;
       return `<tr><td style="white-space:nowrap;">${firmCell}</td>
         <td style="white-space:nowrap;">${escHtml(r.domain)}${r.role ? `<div class="aw-sub">${escHtml(r.role)}</div>` : ''}</td>
@@ -20438,7 +20440,7 @@ function awRenderCreatives() {
   let prevG = null;
   mx.innerHTML = `<div class="aw-dh">誰在打哪個案型（還在跑的素材則數）</div>
     <div class="table-wrap"><table class="aw-tbl aw-mx">
-    <thead><tr><th>大類</th><th>案型</th>${firms.map(f => `<th>${escHtml(awFirmShort(f.firm))}</th>`).join('')}<th>合計</th></tr></thead>
+    <thead><tr><th>大類</th><th>案型</th>${firms.map(f => `<th>${awFirmA(f.firm)}</th>`).join('')}<th>合計</th></tr></thead>
     <tbody>${topics.map(x => {
       const cs = firms.map(f => cell(f.firm, x.g, x.t));
       const tot = cs.reduce((a, b) => a + b.length, 0);
@@ -20473,7 +20475,7 @@ function awRenderCreatives() {
       const kwHtml = kws.length ? kws.slice(0, 14).map(k => `<span class="aw-chip">${escHtml(k)}</span>`).join('') + (kws.length > 14 ? `<span class="aw-sub">…共 ${kws.length} 個，展開看每一則</span>` : '') : '<span style="color:var(--text-muted);">—</span>';
       const open = !!_awCrOpen[f.firm];
       return `<tr class="aw-row" onclick="awCrToggle(${i})" title="點一下看每一則素材">
-        <td style="white-space:nowrap;"><span style="color:var(--text-muted);font-size:0.7rem;">${open ? '▼' : '▶'}</span> ${escHtml(awFirmShort(f.firm))}${f.brand_alias ? `<div class="aw-sub">品牌：${escHtml(f.brand_alias)}</div>` : ''}</td>
+        <td style="white-space:nowrap;"><span style="color:var(--text-muted);font-size:0.7rem;">${open ? '▼' : '▶'}</span> ${awFirmA(f.firm)}${f.brand_alias ? `<div class="aw-sub">品牌：${escHtml(f.brand_alias)}</div>` : ''}</td>
         <td style="white-space:nowrap;">${counts}${stopped ? `<div class="aw-sub">另有 ${stopped} 則已停</div>` : ''}</td>
         <td style="min-width:220px;">${groups || '<span style="color:var(--text-muted);">—</span>'}</td>
         <td style="min-width:180px;">${angles || '<span style="color:var(--text-muted);">—</span>'}</td>
@@ -20554,7 +20556,7 @@ function awRenderEst() {
       <td style="min-width:280px;color:var(--text-muted);">${escHtml(e.method || '')}</td>
       <td style="white-space:nowrap;">${AW_CONF[e.confidence] || ''}</td>
       <td style="white-space:nowrap;">${escHtml(e.as_of)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="aw-note">還沒有估算。</div>') +
-    (noEst.length ? `<div class="aw-note" style="margin-top:8px;"><strong>在投但估不出來（${noEst.length} 家）</strong>：${noEst.map(f => escHtml(awFirmShort(f.firm))).join('、')}。它們沒有出現在喆律帳戶的競價分析裡（代表和我們搶的不是同一批搜尋），Meta 查詢當天也沒有投放中的接案廣告可以算。</div>` : '');
+    (noEst.length ? `<div class="aw-note" style="margin-top:8px;"><strong>在投但估不出來（${noEst.length} 家）</strong>：${noEst.map(f => awFirmA(f.firm)).join('、')}。它們沒有出現在喆律帳戶的競價分析裡（代表和我們搶的不是同一批搜尋），Meta 查詢當天也沒有投放中的接案廣告可以算。</div>` : '');
   // 喆律自家單價：只有管理員讀得到；檢視者拿到空陣列，整塊不顯示
   const latest = {};
   d.bench.forEach(b => { if (!latest[b.key] || latest[b.key].as_of < b.as_of) latest[b.key] = b; });
