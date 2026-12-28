@@ -61,6 +61,8 @@
   **名單（2026-12-28 起）**＝全市場查得到在投廣告的前 20 家＋原本線上行銷前 15 家。「各所廣告投放對照」的名次由前端用最新一次 `ad_watch_obs` 現算
   （`awRenderTable()` 的 `runNow`：Google `creatives_running_7d`＋Meta `active_ads`，超過 21 天沒更新的不算），`ad_watch_firms.sort` 只在同分時當順序。
   Meta `active_ads` 的值＝廣告庫標示的投放中則數（同一素材多個版本各算一則）。每週更新流程在 `~/.claude/skills/ad-watch-weekly/`。
+  `ad_watch_serp`（migration 314，2026-12-28）＝每月一次的 Google 搜尋結果快照：主要找律師關鍵字的自然排序、廣告、地圖區塊（`is_intel_viewer()` 可讀），
+  頁面「搜尋結果第一頁是誰」（`awRenderSerp()`）用它；有兩份以上快照時自動標出名次變化。查法與寫入規則在 `~/.claude/skills/ad-watch-weekly/discover.md` G 節。
 
 - `lawyer_books` — 律師著作（migration 303，2026-12-18）：一列＝一本書 × 一位律師，**綁律師證號、前端不以姓名比對**；只顯示
   `verify_status='confirmed'`，律師 modal「著作」卡（`renderLawyerBooksCard`）＋標頭徽章。來源是 2026-12-16 出書研究的逐本清單

@@ -2661,6 +2661,7 @@
         <details class="aw-ref" id="awRef-maps"><summary>Google 地圖 <span>各家評論數增加多快、誰在買贊助版位</span></summary><div id="awRefMaps" style="margin-top:8px;"></div></details>
         <details class="aw-ref" id="awRef-own"><summary>喆律各廣告組 <span>每個好友多少錢、好友有多少約成</span></summary><div id="awRefOwn" style="margin-top:8px;"></div></details>
         <details class="aw-ref" id="awRef-landing"><summary>對手怎麼接客 <span>落地頁第一步要客人做什麼、免費還是收費</span></summary><div id="awRefLanding" style="margin-top:8px;"></div></details>
+        <details class="aw-ref" id="awRef-serp" style="display:none;"><summary>搜尋結果第一頁是誰 <span>主要關鍵字的前 10 名、誰在買廣告、誰在地圖上（每月查一次）</span></summary><div id="awRefSerp" style="margin-top:8px;"></div></details>
       </div>
       <div class="card" style="margin-top:16px;border:1px solid var(--gold);">
         <div class="card-title">&#128274; 各所廣告投放對照 <span style="font-size:0.7rem;color:var(--gold);border:1px solid var(--gold);border-radius:6px;padding:1px 6px;margin-left:6px;">admin</span></div>
@@ -19893,7 +19894,7 @@ async function loadAdWatchOnce() {
   _awLoaded = true;
   const intro = document.getElementById('awIntro');
   try {
-    const [firms, assets, obs, ests, bench, creatives, plays, topics, own, landing] = await Promise.all([
+    const [firms, assets, obs, ests, bench, creatives, plays, topics, own, landing, serp] = await Promise.all([
       awFetchAll('ad_watch_firms', 'sort'),
       awFetchAll('ad_watch_assets', 'id'),
       awFetchAll('ad_watch_obs', 'id'),
@@ -19904,6 +19905,7 @@ async function loadAdWatchOnce() {
       awFetchAll('ad_watch_topics', 'sort').catch(() => []),
       awFetchAll('ad_watch_own_groups', 'id').catch(() => []),
       awFetchAll('ad_watch_landing', 'id').catch(() => []),
+      awFetchAll('ad_watch_serp', 'id').catch(() => []),
     ]);
     if (!firms.length) { intro.textContent = '還沒有資料（或這個帳號沒有權限）。'; _awLoaded = false; return; }
     const names = firms.map(f => f.firm);
@@ -19913,7 +19915,7 @@ async function loadAdWatchOnce() {
     ]);
     const facts = {};
     (fq.data || []).forEach(r => { facts[r.firm] = r; });
-    _awData = { firms, assets, obs, ests, bench, creatives, plays, topics, own, landing, facts, typeTotal: cq.count || null };
+    _awData = { firms, assets, obs, ests, bench, creatives, plays, topics, own, landing, serp, facts, typeTotal: cq.count || null };
     awRenderAll();
   } catch (e) {
     _awLoaded = false;
@@ -20101,10 +20103,71 @@ function awRenderRefs() {
   const d = _awData;
   const card = document.getElementById('awRefCard');
   const maps = awMapsRows();
-  const any = d.plays.length || d.topics.length || d.own.length || d.landing.length || maps.length;
+  const any = d.plays.length || d.topics.length || d.own.length || d.landing.length || maps.length || d.serp.length;
   card.style.display = any ? '' : 'none';
   if (!any) return;
-  awRenderPlays(); awRenderTopics(); awRenderMaps(maps); awRenderOwn(); awRenderLanding();
+  awRenderPlays(); awRenderTopics(); awRenderMaps(maps); awRenderOwn(); awRenderLanding(); awRenderSerp();
+}
+// --- 搜尋結果第一頁是誰（ad_watch_serp，mig 314；每月查一次，一個日期一份快照）---
+// block：organic＝自然排序、ad＝廣告、map＝地圖區塊、ai＝有沒有 AI 總覽。is_own＝喆律自己的站。
+// 有兩份以上快照時，自己的名次與每一筆結果都會標出和上一次的差別。關鍵字的順序照最新一份快照寫入的順序。
+const _awSerpOpen = {};
+function awSerpToggle(i) { _awSerpOpen[i] = !_awSerpOpen[i]; awRenderSerp(); }
+function awRenderSerp() {
+  const d = _awData;
+  const wrap = document.getElementById('awRef-serp'), box = document.getElementById('awRefSerp');
+  if (!wrap || !box) return;
+  if (!d.serp.length) { wrap.style.display = 'none'; return; }
+  wrap.style.display = '';
+  const dates = Array.from(new Set(d.serp.map(r => r.snap_date))).sort();
+  const cur = dates[dates.length - 1], prev = dates[dates.length - 2] || null;
+  const rowsOf = (date, kw, block) => d.serp.filter(r => r.snap_date === date && r.keyword === kw && r.block === block).sort((a, b) => a.pos - b.pos);
+  const kws = []; d.serp.filter(r => r.snap_date === cur).sort((a, b) => a.id - b.id).forEach(r => { if (!kws.includes(r.keyword)) kws.push(r.keyword); });
+  const key = r => (r.domain || '') + '|' + r.site;
+  const nm = r => r.is_own ? `<strong style="color:var(--accent,inherit);">${escHtml(r.site)}</strong>` : escHtml(r.site);
+  const body = kws.map((kw, i) => {
+    const org = rowsOf(cur, kw, 'organic'), ads = rowsOf(cur, kw, 'ad'), map = rowsOf(cur, kw, 'map'), ai = rowsOf(cur, kw, 'ai').length > 0;
+    const porg = prev ? rowsOf(prev, kw, 'organic') : [];
+    const hadPrev = porg.length > 0;
+    const prevPos = {}; porg.forEach(r => { if (!(key(r) in prevPos)) prevPos[key(r)] = r.pos; });
+    const own = org.filter(r => r.is_own);
+    const ownHtml = own.length
+      ? own.map(r => {
+          const pp = prevPos[key(r)];
+          const chg = !hadPrev ? '' : pp == null ? '上次不在榜上' : pp === r.pos ? '和上次一樣' : `上次第 ${pp} 名`;
+          return `<div>第 <strong>${r.pos}</strong> 名<span class="aw-sub" style="display:block;margin-top:0;">${escHtml(r.site)}${chg ? '・' + chg : ''}</span></div>`;
+        }).join('')
+      : `<span style="color:var(--text-muted);">前 ${org.length} 名沒有我們的站</span>` +
+        (hadPrev && porg.some(r => r.is_own) ? `<div class="aw-sub">上次是第 ${porg.filter(r => r.is_own).map(r => r.pos).join('、')} 名</div>` : '');
+    const top5 = org.slice(0, 5).map(r => `${r.pos} ${nm(r)}`).join('、') || '—';
+    const adsHtml = ads.length ? `<strong>${ads.length}</strong> 則<div class="aw-sub">${ads.map(r => nm(r)).join('、')}</div>` : '<span style="color:var(--text-muted);">沒有</span>';
+    const mapHtml = map.length ? map.map(r => nm(r)).join('、') : '<span style="color:var(--text-muted);">沒有</span>';
+    const open = !!_awSerpOpen[i];
+    let detail = '';
+    if (open) {
+      const gone = porg.filter(r => !org.some(x => key(x) === key(r)));
+      detail = `<tr class="aw-detail"><td colspan="6"><div class="aw-dgrid">
+        <div><div class="aw-dh">自然排序（${escHtml(cur)}）</div>${org.map(r => {
+          const pp = prevPos[key(r)];
+          const chg = !hadPrev ? '' : pp == null ? '新進榜' : pp === r.pos ? '' : `上次第 ${pp} 名`;
+          return `<div>${r.pos}. ${nm(r)}${r.domain ? ` <span style="color:var(--text-muted);">${escHtml(r.domain)}</span>` : ''}${chg ? ` <span class="aw-tag">${chg}</span>` : ''}${r.title ? `<div class="aw-sub" style="margin:0 0 2px 14px;">${escHtml(r.title)}</div>` : ''}</div>`;
+        }).join('') || '—'}${gone.length ? `<div class="aw-sub" style="margin-top:6px;">上次在榜、這次不在：${gone.map(r => `${escHtml(r.site)}（第 ${r.pos} 名）`).join('、')}</div>` : ''}</div>
+        <div><div class="aw-dh">廣告（排在自然排序上面或下面）</div>${ads.map(r => `<div>${r.pos}. ${nm(r)}${r.domain ? ` <span style="color:var(--text-muted);">${escHtml(r.domain)}</span>` : ''}${r.title ? `<div class="aw-sub" style="margin:0 0 2px 14px;">${escHtml(r.title)}</div>` : ''}</div>`).join('') || '<div style="color:var(--text-muted);">沒有</div>'}</div>
+        <div><div class="aw-dh">地圖區塊</div>${map.map(r => `<div>${r.pos}. ${nm(r)}</div>`).join('') || '<div style="color:var(--text-muted);">沒有</div>'}
+          <div class="aw-dh" style="margin-top:10px;">AI 總覽</div><div>${ai ? '有（排在最上面）' : '這次沒有出現'}</div></div>
+      </div></td></tr>`;
+    }
+    return `<tr class="aw-row" onclick="awSerpToggle(${i})" title="點一下看完整前 10 名">
+      <td><span style="color:var(--text-muted);font-size:0.7rem;">${open ? '▼' : '▶'}</span> <strong>${escHtml(kw)}</strong></td>
+      <td>${ownHtml}</td><td>${top5}</td><td>${adsHtml}</td><td>${mapHtml}</td>
+      <td>${ai ? '有' : '<span style="color:var(--text-muted);">沒有</span>'}</td></tr>` + detail;
+  }).join('');
+  box.innerHTML = `<div class="aw-note" style="margin-bottom:8px;">${escHtml(cur)} 實際搜尋的結果${prev ? `，和 ${escHtml(prev)} 那一次比` : '（第一次記錄，下次起會標出名次變化）'}。粗體是喆律自己的站。點一列看完整名單。</div>
+    <div class="table-wrap"><table class="aw-tbl aw-main">
+    <colgroup><col style="width:11%"><col style="width:13%"><col style="width:32%"><col style="width:22%"><col style="width:16%"><col style="width:6%"></colgroup>
+    <thead><tr><th>搜尋的字</th><th>我們排第幾<div class="aw-sub" style="font-weight:400;">自然排序</div></th><th>前 5 名</th><th>廣告<div class="aw-sub" style="font-weight:400;">誰在買這個字</div></th><th>地圖區塊</th><th>AI 總覽</th></tr></thead>
+    <tbody>${body}</tbody></table></div>
+    <div class="aw-note" style="margin-top:6px;">這是沒登入、在台灣搜尋一次看到的畫面，和 Search Console 的整月平均排名會有落差；廣告與地圖是輪流出現的，沒看到不代表沒買。自然排序上面通常還有廣告、AI 總覽和地圖，所以排第 1 名也不一定在畫面最上面。</div>`;
 }
 function awRenderPlays() {
   const d = _awData;
