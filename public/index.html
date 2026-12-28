@@ -2624,6 +2624,10 @@
         .aw-sub{font-size:0.72rem;color:var(--text-muted);line-height:1.55;margin-top:2px;}
         .aw-tbl td{vertical-align:top;font-size:0.8rem;line-height:1.55;}
         .aw-tbl th{white-space:nowrap;text-transform:none;letter-spacing:0;}
+        /* 各所廣告投放對照：欄寬固定成比例、字自動換行，一個畫面看完不用左右拉（窄於 900px 的螢幕才出現橫向捲軸） */
+        .aw-main{table-layout:fixed;width:100%;min-width:900px;}
+        .aw-main th{white-space:normal;padding:8px;vertical-align:bottom;}
+        .aw-main td{padding:10px 8px;overflow-wrap:anywhere;word-break:break-word;}
         .aw-row{cursor:pointer;}
         .aw-row:hover td{background:var(--ghost-bg);}
         .aw-detail td{background:var(--ghost-bg);}
@@ -20031,19 +20035,20 @@ function awRenderTable() {
       : `<span style="color:var(--text-muted);">${w.is_self ? '—' : w.status === 'active' ? '估不出來' : '—'}</span>`;
     const open = !!_awOpen[w.firm];
     return divider + `<tr class="aw-row" onclick="awToggle(${i})" title="點一下看明細">
-      <td style="white-space:nowrap;text-align:center;">${rankCell}</td>
-      <td style="white-space:nowrap;"><span style="color:var(--text-muted);font-size:0.7rem;">${open ? '▼' : '▶'}</span> <span onclick="event.stopPropagation()">${firmLink(w.firm, '', escHtml(awFirmShort(w.firm)))}</span>${w.is_self ? ' <span class="aw-tag">對照</span>' : ''}
+      <td style="text-align:center;">${rankCell}</td>
+      <td><span style="color:var(--text-muted);font-size:0.7rem;">${open ? '▼' : '▶'}</span> <span onclick="event.stopPropagation()">${firmLink(w.firm, '', escHtml(awFirmShort(w.firm)))}</span>${w.is_self ? ' <span class="aw-tag">對照</span>' : ''}
         <div class="aw-sub">${fa.lawyer_count != null ? fa.lawyer_count + ' 位律師' : ''}${rev ? '<br>' + rev : ''}${w.brand_alias ? '<br>品牌：' + escHtml(w.brand_alias) : ''}</div>
         ${w.status !== 'active' ? `<div style="margin-top:3px;"><span class="aw-tag">${AW_STATUS[w.status]}</span></div>` : ''}</td>
-      <td style="min-width:150px;">${awNumCell(w.firm, 'google_transparency', 'creatives_total', '則', gExtra)}</td>
-      <td style="min-width:150px;">${awNumCell(w.firm, 'meta_library', 'active_ads', '則', w.meta_note ? escHtml(w.meta_note) : '')}</td>
-      <td style="white-space:nowrap;">${awNumCell(w.firm, 'line_page', 'friends', '人', '')}</td>
-      <td style="min-width:90px;">${escHtml(w.funnel_end || '—')}</td>
-      <td style="min-width:170px;">${escHtml(w.pitch || '—')}</td>
-      <td style="white-space:nowrap;">${estHtml}</td>
+      <td>${awNumCell(w.firm, 'google_transparency', 'creatives_total', '則', gExtra)}</td>
+      <td>${awNumCell(w.firm, 'meta_library', 'active_ads', '則', w.meta_note ? escHtml(w.meta_note) : '')}</td>
+      <td>${awNumCell(w.firm, 'line_page', 'friends', '人', '')}</td>
+      <td>${escHtml(w.funnel_end || '—')}</td>
+      <td>${escHtml(w.pitch || '—')}</td>
+      <td>${estHtml}</td>
     </tr>` + (open ? `<tr class="aw-detail"><td colspan="8">${awDetailHtml(w)}</td></tr>` : '');
   };
-  document.getElementById('awTable').innerHTML = `<div class="table-wrap"><table class="aw-tbl">
+  document.getElementById('awTable').innerHTML = `<div class="table-wrap"><table class="aw-tbl aw-main">
+    <colgroup><col style="width:6%"><col style="width:15%"><col style="width:16%"><col style="width:19%"><col style="width:9%"><col style="width:10%"><col style="width:16%"><col style="width:9%"></colgroup>
     <thead><tr><th>名次<div class="aw-sub" style="font-weight:400;">現在在跑幾則</div></th><th>事務所</th><th>Google 廣告<div class="aw-sub" style="font-weight:400;">透明度中心列得出的素材</div></th><th>Meta 廣告<div class="aw-sub" style="font-weight:400;">廣告庫標示投放中</div></th><th>LINE 好友</th><th>導到哪裡</th><th>主打</th><th>每月花費（推算）</th></tr></thead>
     <tbody>${shown.map(rowHtml).join('')}</tbody></table></div>`;
   const list = s => tracked.filter(f => f.status === s);
