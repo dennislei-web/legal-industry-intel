@@ -19989,8 +19989,23 @@ function awRenderTable() {
   const cnt = s => tracked.filter(f => f.status === s).length;
   const estFirms = new Set(d.ests.map(e => e.firm));
   const lastChecked = d.firms.map(f => f.checked_on).filter(Boolean).sort().pop() || '—';
+  // 名次＝現在在跑幾則：Google 近 7 天在放送＋Meta 廣告庫投放中，各取最近一次查到的數字（超過 21 天沒更新的不算）。
+  // 每週更新寫進 ad_watch_obs 之後名次自己會變，不用改 ad_watch_firms.sort（sort 只在同分時當順序）。
+  const AW_TOP_N = 20;
+  const lastObs = d.obs.filter(o => o.source === 'google_transparency' || o.source === 'meta_library').map(o => o.obs_date).sort().pop() || '';
+  const cutoff = lastObs ? new Date(new Date(lastObs).getTime() - 21 * 864e5).toISOString().slice(0, 10) : '';
+  const runNow = firm => {
+    const pick = (src, metric) => { const p = awSeries(firm, src, metric).pop(); return p && p.d >= cutoff ? p.v : null; };
+    const g = pick('google_transparency', 'creatives_running_7d'), m = pick('meta_library', 'active_ads');
+    return { g, m, t: (g || 0) + (m || 0) };
+  };
+  const scoreOf = new Map(d.firms.map(f => [f.firm, runNow(f.firm)]));
+  const act = tracked.filter(f => f.status === 'active')
+    .sort((a, b) => scoreOf.get(b.firm).t - scoreOf.get(a.firm).t || (a.sort || 0) - (b.sort || 0));
+  const rankOf = new Map(act.map((f, i) => [f.firm, i + 1]));
   document.getElementById('awIntro').innerHTML =
-    `追蹤「線上行銷」${d.typeTotal ? ' ' + d.typeTotal + ' 家裡' : '類'}推估營收最高的 <strong>${tracked.length}</strong> 家（名單與營收和「產業深度報告」同一份）。` +
+    `追蹤全市場查得到在投廣告的事務所，依「現在在跑幾則」排名（Google 近 7 天在放送＋Meta 廣告庫投放中），前 <strong>${Math.min(AW_TOP_N, act.length)}</strong> 名排在最上面；數字每週一自動更新，名次會跟著變。` +
+    `原本「線上行銷」${d.typeTotal ? ' ' + d.typeTotal + ' 家裡' : ''}推估營收前 15 家也繼續追蹤。` +
     '「在哪些管道投、導到哪裡、主打什麼」查得到；「花多少」沒有公開來源，表裡的金額都是推算。點任何一列，看這家的網域、粉專和每次查到的數字。';
   const kpi = (v, l) => `<div class="aw-kpi"><div class="aw-kpi-v">${v}</div><div class="aw-kpi-l">${l}</div></div>`;
   document.getElementById('awKpis').innerHTML =
@@ -19998,9 +20013,14 @@ function awRenderTable() {
     kpi(cnt('active') + ' 家', '查得到在投付費廣告') +
     kpi(tracked.filter(f => estFirms.has(f.firm)).length + ' 家', '估得出每月花費') +
     kpi(escHtml(lastChecked), '最近一次查');
-  const shown = d.firms.filter(f => f.status === 'active' || f.status === 'code_only');
+  const shown = act.concat(tracked.filter(f => f.status === 'code_only'), d.firms.filter(f => f.is_self && f.status === 'active'));
   const rowHtml = w => {
     const i = d.firms.indexOf(w);
+    const rk = rankOf.get(w.firm), sc = scoreOf.get(w.firm) || { t: 0 };
+    const rankCell = rk
+      ? `<strong>${rk}</strong><div class="aw-sub">在跑 ${sc.t.toLocaleString()} 則</div>`
+      : `<span style="color:var(--text-muted);">—</span>${w.is_self && sc.t ? `<div class="aw-sub">在跑 ${sc.t.toLocaleString()} 則</div>` : ''}`;
+    const divider = rk === AW_TOP_N + 1 ? `<tr><td colspan="8" class="aw-sub" style="padding:6px 10px;">${AW_TOP_N} 名以外（仍在追蹤）</td></tr>` : '';
     const fa = d.facts[w.firm] || {};
     const rev = fa.rev_low_wan != null ? `推估營收 ${(fa.rev_low_wan / 10000).toFixed(1)}–${(fa.rev_high_wan / 10000).toFixed(1)} 億` : '';
     const run7 = awSeries(w.firm, 'google_transparency', 'creatives_running_7d').pop();
@@ -20010,7 +20030,8 @@ function awRenderTable() {
       ? ests.map(e => `<div><strong>${awEstRange(e)}</strong><div class="aw-sub">${escHtml(AW_CH[e.channel] || e.channel)}・可信度${AW_CONF[e.confidence] || ''}</div></div>`).join('')
       : `<span style="color:var(--text-muted);">${w.is_self ? '—' : w.status === 'active' ? '估不出來' : '—'}</span>`;
     const open = !!_awOpen[w.firm];
-    return `<tr class="aw-row" onclick="awToggle(${i})" title="點一下看明細">
+    return divider + `<tr class="aw-row" onclick="awToggle(${i})" title="點一下看明細">
+      <td style="white-space:nowrap;text-align:center;">${rankCell}</td>
       <td style="white-space:nowrap;"><span style="color:var(--text-muted);font-size:0.7rem;">${open ? '▼' : '▶'}</span> <span onclick="event.stopPropagation()">${firmLink(w.firm, '', escHtml(awFirmShort(w.firm)))}</span>${w.is_self ? ' <span class="aw-tag">對照</span>' : ''}
         <div class="aw-sub">${fa.lawyer_count != null ? fa.lawyer_count + ' 位律師' : ''}${rev ? '<br>' + rev : ''}${w.brand_alias ? '<br>品牌：' + escHtml(w.brand_alias) : ''}</div>
         ${w.status !== 'active' ? `<div style="margin-top:3px;"><span class="aw-tag">${AW_STATUS[w.status]}</span></div>` : ''}</td>
@@ -20020,17 +20041,18 @@ function awRenderTable() {
       <td style="min-width:90px;">${escHtml(w.funnel_end || '—')}</td>
       <td style="min-width:170px;">${escHtml(w.pitch || '—')}</td>
       <td style="white-space:nowrap;">${estHtml}</td>
-    </tr>` + (open ? `<tr class="aw-detail"><td colspan="7">${awDetailHtml(w)}</td></tr>` : '');
+    </tr>` + (open ? `<tr class="aw-detail"><td colspan="8">${awDetailHtml(w)}</td></tr>` : '');
   };
   document.getElementById('awTable').innerHTML = `<div class="table-wrap"><table class="aw-tbl">
-    <thead><tr><th>事務所</th><th>Google 廣告<div class="aw-sub" style="font-weight:400;">透明度中心列得出的素材</div></th><th>Meta 廣告<div class="aw-sub" style="font-weight:400;">當天投放中</div></th><th>LINE 好友</th><th>導到哪裡</th><th>主打</th><th>每月花費（推算）</th></tr></thead>
+    <thead><tr><th>名次<div class="aw-sub" style="font-weight:400;">現在在跑幾則</div></th><th>事務所</th><th>Google 廣告<div class="aw-sub" style="font-weight:400;">透明度中心列得出的素材</div></th><th>Meta 廣告<div class="aw-sub" style="font-weight:400;">廣告庫標示投放中</div></th><th>LINE 好友</th><th>導到哪裡</th><th>主打</th><th>每月花費（推算）</th></tr></thead>
     <tbody>${shown.map(rowHtml).join('')}</tbody></table></div>`;
   const list = s => tracked.filter(f => f.status === s);
   const nameList = rows => rows.map(f => firmLink(f.firm, '', escHtml(awFirmShort(f.firm)))).join('、');
   const parts = [];
   if (list('none').length) parts.push(`<strong>沒查到付費廣告（${list('none').length} 家）</strong>：${nameList(list('none'))}。兩個廣告庫都查不到、官網也沒有廣告碼；它們被歸在「線上行銷」可能是靠 Google 評論與內容。`);
   if (list('unchecked').length) parts.push(`<strong>還沒查（${list('unchecked').length} 家）</strong>：` + list('unchecked').map(f => firmLink(f.firm, '', escHtml(awFirmShort(f.firm))) + (f.note ? '——' + escHtml(f.note) : '')).join('；'));
-  parts.push('Google 欄是素材數、Meta 欄是當天投放中的則數，都不是花費。Meta 只看得到查詢當天還在跑的廣告。');
+  parts.push('名次用「現在在跑幾則」排，不是花費：同一支影片換十幾種文案就會算成十幾則，則數多不代表花得多。');
+  parts.push('Google 欄是素材數；Meta 欄是廣告庫標示的投放中則數（同一素材的多個版本各算一則），都不是花費。Meta 只看得到查詢當天還在跑的廣告。');
   document.getElementById('awTableNote').innerHTML = parts.map(p => `<div>${p}</div>`).join('');
 }
 // --- 喆律可以試什麼：候選與參考資料（mig 301）---

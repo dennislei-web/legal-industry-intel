@@ -58,6 +58,9 @@
   Google 地圖評論數、評分、贊助版位存在 `ad_watch_obs`（source=`google_maps`，scope＝分所），商家全名存在 `ad_watch_assets`（kind=`gmaps`）。
   `ad_watch_topics` 的喆律欄位（場次、委任比例、每場已收、打平線）用 `~/.claude/tools/ad-watch/topics_refresh.sql` 重算（滾動 365 天、每場都滿 120 天）；
   Search Console 欄與 `ad_watch_plays` 的文字是人工整理，不會自動更新。「對手在跑的素材」欄由前端拿 `creative_topics` 對 `ad_watch_creatives` 現算。
+  **名單（2026-12-28 起）**＝全市場查得到在投廣告的前 20 家＋原本線上行銷前 15 家。「各所廣告投放對照」的名次由前端用最新一次 `ad_watch_obs` 現算
+  （`awRenderTable()` 的 `runNow`：Google `creatives_running_7d`＋Meta `active_ads`，超過 21 天沒更新的不算），`ad_watch_firms.sort` 只在同分時當順序。
+  Meta `active_ads` 的值＝廣告庫標示的投放中則數（同一素材多個版本各算一則）。每週更新流程在 `~/.claude/skills/ad-watch-weekly/`。
 
 - `lawyer_books` — 律師著作（migration 303，2026-12-18）：一列＝一本書 × 一位律師，**綁律師證號、前端不以姓名比對**；只顯示
   `verify_status='confirmed'`，律師 modal「著作」卡（`renderLawyerBooksCard`）＋標頭徽章。來源是 2026-12-16 出書研究的逐本清單
