@@ -20166,7 +20166,7 @@ function awRenderTopics() {
         ? `<strong>${c.n}</strong> 則・${c.firms.length} 家${awBar(Math.min(c.n, maxComp), maxComp)}<div class="aw-sub">${c.old ? `其中 ${c.old} 則跑超過 60 天・` : ''}${c.firms.map(f => escHtml(awFirmShort(f))).join('、')}</div>`
         : `<span ${mut}>沒有在跑的</span>`;
       return `<tr>
-        <td style="min-width:190px;">${name}${t.note ? `<div class="aw-sub">${escHtml(t.note)}</div>` : ''}</td>
+        <td style="min-width:190px;">${name}${t.note ? `<div class="aw-sub">${escHtml(t.note)}</div>` : ''}${awTopicBreak(t.gsc_breakdown)}</td>
         ${zl}
         <td class="aw-num" title="${escHtml(t.gsc_top ? '代表的查詢字：' + t.gsc_top : '')}">${intent}</td>
         <td class="aw-num">${all}</td>
@@ -20176,9 +20176,21 @@ function awRenderTopics() {
       <div><strong>喆律這三欄</strong>：只算新客的第一場諮詢${base ? `，諮詢日 ${escHtml(base.zl_period)}` : ''}（取到 120 天前為止，每一場的收款才算得完整）。委任比例＝諮詢後 90 天內委任；每場已收＝這一場諮詢後 120 天內收到的錢除以場次，含諮詢費、沒委任的也算進分母。</div>
       <div><strong>打平線</strong>：先前逐件對過辦案成本，全部新客平均約成一場的廣告成本在 14,000 元以內才不賠；各案型照每場已收的比例放大或縮小，是粗估。</div>
       <div><strong>刑事底下的細類</strong>：沒委任的諮詢沒有登記罪名，所以只有「已委任幾件、每件已收多少」，算不出各罪名的委任比例；罪名是用案由欄的關鍵字歸的。</div>
-      <div><strong>搜尋</strong>：喆律七個品牌站 ${escHtml(gscPeriod)} 的 Search Console 月平均，只看得到我們有排名的字，排名差的案型會被低估。「想找律師的搜尋」＝查詢字含律師、諮詢、事務所、推薦、委任；滑鼠停在數字上看代表的查詢字。</div>
+      <div><strong>搜尋</strong>：喆律七個品牌站 ${escHtml(gscPeriod)} 的 Search Console 月平均，只看得到我們有排名的字，排名差的案型會被低估。「想找律師的搜尋」＝查詢字含律師、諮詢、事務所、推薦、委任；滑鼠停在數字上看代表的查詢字。曝光是我們的連結出現的次數，不是市場搜尋量；同一次搜尋有幾個站同時出現會各算一次。</div>
+      <div><strong>不分案型那一列的搜尋</strong>：只算真的在找律師或諮詢的字（免費諮詢、法律諮詢、地區＋律師、專業別、律師推薦）。查律師資料、法扶、只打「律師」兩個字、律師費用行情、指名某位律師這幾類另外列在案型名稱底下，沒有算進去；滑鼠停在各類上看代表的查詢字。</div>
       <div><strong>對手素材</strong>：只算追蹤的 ${nTracked} 家還在跑的素材${ref ? `（${escHtml(ref)} 查的）` : ''}；跑超過 60 天還沒停的，通常代表對手覺得有效。則數不是花費。</div>
     </div>`;
+}
+// 各案型對照：搜尋曝光依搜尋目的拆開（ad_watch_topics.gsc_breakdown；in＝算進搜尋欄，out＝沒算進去）
+function awTopicBreak(b) {
+  if (!Array.isArray(b) || !b.length) return '';
+  const part = (kind, head) => {
+    const xs = b.filter(x => x.kind === kind);
+    if (!xs.length) return '';
+    return `<div class="aw-sub" style="margin-top:6px;"><strong>${head}</strong>${xs.map(x =>
+      `<div title="${escHtml(x.note || '')}">${escHtml(x.label)}：曝光 ${awInt(x.impr)}・點擊 ${awInt(x.clicks)}</div>`).join('')}</div>`;
+  };
+  return part('in', '搜尋欄算進來的') + part('out', '搜尋欄沒算進來的');
 }
 function awRenderMaps(rowsAll) {
   const d = _awData;
