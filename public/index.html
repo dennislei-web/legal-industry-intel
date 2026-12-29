@@ -2975,11 +2975,12 @@
                 <th style="cursor:pointer" onclick="sortLawyers('seniority')">年資 <span id="sortIcon_seniority">↕</span></th>
                 <th style="cursor:pointer" onclick="sortLawyers('has_practice')">全國執業 <span id="sortIcon_has_practice">↕</span></th>
                 <th style="cursor:pointer" onclick="sortLawyers('official_cases_5yr')" title="司法院公開裁判書出庭數（近 5 年，下限估計）">案件數(5年) <span id="sortIcon_official_cases_5yr">↕</span></th>
+                <th style="cursor:pointer" onclick="sortLawyers('appoint_cases_5yr')" title="被法院選任為特別代理人、遺產管理人、破產管理人等職務的裁判書件數（近 5 年）。不是被選任次數：選任裁定、之後以該身分當當事人的訴訟各算一件；只計裁判書上有寫「律師」稱謂的，是下限">法院選任(5年) <span id="sortIcon_appoint_cases_5yr">↕</span></th>
                 <th style="cursor:pointer" onclick="sortLawyers('data_source')">來源 <span id="sortIcon_data_source">↕</span></th>
               </tr>
             </thead>
             <tbody id="lawyerTableBody">
-              <tr><td colspan="7" class="loading">載入中</td></tr>
+              <tr><td colspan="8" class="loading">載入中</td></tr>
             </tbody>
           </table>
         </div>
@@ -4947,10 +4948,10 @@ function sortLawyers(col) {
     lawyerSortAsc = !lawyerSortAsc;
   } else {
     lawyerSortCol = col;
-    lawyerSortAsc = (col === 'official_cases_5yr') ? false : true; // 案件數預設降序
+    lawyerSortAsc = (col === 'official_cases_5yr' || col === 'appoint_cases_5yr') ? false : true; // 件數類預設降序
   }
   // 更新排序圖示
-  ['name','firm_name','region','seniority','has_practice','official_cases_5yr','data_source'].forEach(c => {
+  ['name','firm_name','region','seniority','has_practice','official_cases_5yr','appoint_cases_5yr','data_source'].forEach(c => {
     const icon = document.getElementById('sortIcon_' + c);
     if (icon) icon.textContent = c === col ? (lawyerSortAsc ? '↑' : '↓') : '↕';
   });
@@ -6813,7 +6814,7 @@ async function loadLawyers() {
 
   const tbody = document.getElementById('lawyerTableBody');
   if (!data || !data.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="empty-state"><div class="msg">無資料</div></td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="empty-state"><div class="msg">無資料</div></td></tr>';
     renderPagination('lawyerPagination', lawyerPage, lawyerTotal, p => { lawyerPage = p; loadLawyers(); });
     return;
   }
@@ -6873,6 +6874,7 @@ async function loadLawyers() {
       <td style="text-align:center;">${seniority !== '-' ? seniority + ' 年' : '-'}</td>
       <td style="text-align:center;">${hasPractice ? '<span style="color:var(--green);font-weight:600;">&#10003;</span>' : '<span style="color:var(--text-muted);">-</span>'}</td>
       <td style="text-align:center;font-weight:600;color:var(--gold);">${l.official_cases_5yr != null ? l.official_cases_5yr.toLocaleString() : '-'}${l.name_ambiguous && l.official_cases_5yr ? ' <span title="名冊有同名律師，此為同名合併數" style="color:var(--text-muted);cursor:help;">*</span>' : ''}</td>
+      <td style="text-align:center;"${l.appoint_cases_5yr ? ' title="' + escHtml(appointRolesTip(l.appoint_roles_5yr)) + '"' : ''}>${l.appoint_cases_5yr ? l.appoint_cases_5yr.toLocaleString() + (l.name_ambiguous ? ' <span title="名冊有同名律師，此為同名合併數" style="color:var(--text-muted);cursor:help;">*</span>' : '') : '<span style="color:var(--text-muted);">-</span>'}</td>
       <td>${srcHtml}</td>
     </tr>`;
   }).join('');
@@ -10243,6 +10245,7 @@ async function showLawyerDetail(name, certNumber) {
   }
 
   // 並行撈：MOJ 詳細、官方彙總（含 by_year/cats jsonb）、逐法院月紀錄（畫像圖表用）、配對關係
+  let appointStat = null;
   let moj = null, stat = null, pairs = null, yearTrend = null, causeStat = null, clientConc = null, indepDirs = [], govTen = [], govHosts = {}, tipoAg = [], exJud = [], lawyerChanges = [], amountRows = [], feeRows = [], bookRows = [];
   const courtRows = [];
   const tasks = [
@@ -10262,6 +10265,8 @@ async function showLawyerDetail(name, certNumber) {
       .then(r => { clientConc = r.data; }),
     db.from('lawyer_cause_stats').select('*').eq('name', name).maybeSingle()
       .then(r => { causeStat = r.data; }),
+    db.from('lawyer_appoint_stats').select('*').eq('name', name).maybeSingle()
+      .then(r => { appointStat = r.data; }),
     db.from('lawyer_case_amount_stats').select('ym,bucket,cases').eq('name', name)
       .then(r => { amountRows = r.data || []; }),
     db.from('lawyer_case_fee_stats').select('ym,cases_200plus,appeal2_cases,appeal3_cases').eq('name', name)
@@ -10510,6 +10515,7 @@ async function showLawyerDetail(name, certNumber) {
     ${renderClientCard(clientConc, l.name_ambiguous)}
 
     ${renderCauseCard(causeStat, l.name_ambiguous)}
+    ${renderAppointCard(appointStat, l.name_ambiguous)}
 
     ${renderCaseAmountCard(amountRows, feeRows, l.name_ambiguous)}
 
@@ -10876,6 +10882,47 @@ function renderLawyerFirmHistoryCard(changes) {
           <td style="padding:5px 0;">${item(r)}</td>
         </tr>`).join('')}</tbody>
       </table>
+    </div>`;
+}
+
+// 法院選任職務卡（lawyer_appoint_stats，mig 319）：律師不是當代理人，而是被法院選任為特別代理人／
+// 遺產管理人／破產管理人…的裁判書件數。口徑見 migration 註解；沒有資料時不顯示。
+function appointRolesTip(roles) {
+  return Object.entries(roles || {}).sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r} ${n}`).join('、');
+}
+function renderAppointCard(ap, ambiguous) {
+  if (!ap || !ap.cases_total) return '';
+  const roles = Object.entries(ap.roles_5yr || {}).sort((a, b) => b[1] - a[1]);
+  const rmax = roles.length ? roles[0][1] : 1;
+  const bar = (label, n, max, total) => `<div style="display:flex;align-items:center;gap:8px;padding:3px 0;font-size:0.85rem;">
+      <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(label)}">${escHtml(label)}</span>
+      <span style="width:110px;height:6px;background:var(--border);border-radius:3px;overflow:hidden;flex-shrink:0;"><span style="display:block;height:100%;width:${Math.max(4, Math.round(n / max * 100))}%;background:rgba(201,168,76,0.75);"></span></span>
+      <span style="width:80px;text-align:right;color:var(--text-muted);flex-shrink:0;">${n}（${(n / total * 100).toFixed(0)}%）</span>
+    </div>`;
+  const roleRows = roles.map(([r, n]) => bar(r, n, rmax, ap.cases_5yr || 1)).join('')
+    || '<div style="font-size:0.82rem;color:var(--text-muted);">近 5 年沒有</div>';
+  const courts = Object.entries(ap.courts_5yr || {}).sort((a, b) => b[1] - a[1]);
+  const cmax = courts.length ? courts[0][1] : 1;
+  const courtRows = courts.map(([c, n]) => bar(c.replace(/^臺灣/, ''), n, cmax, ap.cases_5yr || 1)).join('');
+  const years = Object.entries(ap.by_year || {})
+    .map(([y, o]) => [y, Object.values(o || {}).reduce((a, b) => a + b, 0)])
+    .sort((a, b) => a[0].localeCompare(b[0])).slice(-6);
+  const yearLine = years.map(([y, n]) => `${y} 年 <b>${n}</b>`).join('　');
+  return `
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">&#127963; 法院選任職務 <span style="font-size:0.7rem;color:var(--text-muted);font-weight:400;">被法院選任為特別代理人、遺產管理人、破產管理人等的裁判書，近 5 年 ${(ap.cases_5yr || 0).toLocaleString()} 件${ambiguous ? '，同名合併值 *' : ''}</span></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;">
+        <div>
+          <div style="font-size:0.82rem;font-weight:600;margin-bottom:6px;">職務分布（近 5 年）</div>
+          ${roleRows}
+        </div>
+        <div>
+          <div style="font-size:0.82rem;font-weight:600;margin-bottom:6px;">主要法院（近 5 年前 5 名）</div>
+          ${courtRows}
+        </div>
+      </div>
+      ${yearLine ? `<div style="font-size:0.82rem;margin-top:10px;">各年件數：${yearLine}</div>` : ''}
+      <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;line-height:1.6;">※ 遺產管理人、破產管理人、清算人等職務的件數<b>不在</b>上面「案件數」「案由組成」裡（那些只算訴訟代理人與辯護人）；特別代理人例外，原本就有算進案件數。單位是裁判書、不是被選任次數：選任裁定、之後以該身分當當事人的訴訟、報酬裁定各算一件。只計裁判書上有寫「律師」稱謂的，沒寫的抓不到，所以是下限。</div>
     </div>`;
 }
 
@@ -12161,6 +12208,7 @@ const SOURCE_PAGES = {
   ],
   '司法院裁判書開放資料': [
     { sec: 'lawyer', tab: 'overview', label: '律師＞總覽（出庭/案由統計）' },
+    { sec: 'lawyer', tab: 'lawyers', label: '律師＞律師名錄（法院選任職務件數）' },
     { sec: 'lawyer', tab: 'firm-overview', label: '律師＞事務所總覽（版圖戰力）' },
     { sec: 'industry', tab: 'corpmap', label: '產業分析＞企業客戶版圖' },
     { sec: 'judge', tab: 'judge-overview', label: '司法人員＞法官總覽' },

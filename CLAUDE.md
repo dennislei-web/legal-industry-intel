@@ -287,6 +287,19 @@
   lawyer_judgment_stats.cases_5yr（MOJ 名冊姓名唯一者歸戶）÷ MOJ 人數，Lawsnote 案件數
   自此完全退出 UI 與統計鏈
 
+- **法院選任職務（mig 319，2026-12-29）**：律師被法院選任為特別代理人／遺產管理人／遺囑執行人／破產管理人／
+  破產監查人／財產管理人／清算人／臨時管理人／檢查人／重整人／信託受託人／消債監督人或管理人／程序監理人的裁判書件數。
+  `extract_appointed()`（職務鍵＝`APPOINT_LABELS`）→ parse 的 `lawyer_appoint` → `lawyer_appoint_month_stats`
+  （律師×法院×月×職務）→ `refresh_lawyer_appoint_stats()`（在 `REFRESH_CHAIN`）→ `lawyer_appoint_stats` →
+  `lawyers_with_stats.appoint_cases_5yr／appoint_roles_5yr`。前端：律師名錄「法院選任(5年)」欄、律師 modal「法院選任職務」卡。
+  - 口徑：單位是裁判書不是被選任次數（選任裁定、之後以該身分當當事人的訴訟、報酬裁定、公示催告各算一件）；只收帶
+    「律師」稱謂的人（國有財產署、親屬擔任的不收），是下限；依姓名彙總，同名是合併值
+  - 與 `extract_lawyers()` 的重疊：「特別代理人」含「代理人」三字，本來就被光桿代理人規則算進 `lawyer_month_stats`；
+    其餘職務原本沒算。兩邊各算各的、不互相扣
+  - 回填：`python judgment_stats.py appointfill <起> <迄> [--force] [--no-refresh]`（強制重解、只傳這張月表）；
+    雲端 `gh workflow run judgment-appointfill.yml`（預設近 60 月、10 個 shard）。已有列的月份會跳過，改了抽取規則要帶 `--force`
+  - 光桿「監督人／管理人」只在消債事件算；姓名前綴誤吃（「被告張九」）與假名字（「名冊律師」「公益律師」）的過濾在函式內
+
 ## 所級案件量去重（migration 186，2026-09-01）
 
 - **問題**：所級案量 = SUM(lawyer_month_stats.case_count) 會把同判決多位同所律師各計 1 件；

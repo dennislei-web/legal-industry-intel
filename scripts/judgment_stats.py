@@ -20,6 +20,7 @@ refresh_judge_judgment_stats() 彙總成 judge_judgment_stats 供前端 view 使
   python judgment_stats.py pairamtfill 202101 202606 # 逐案層回填（mig 170：同方共同列名 pair＋民事標的金額；只傳兩張新表）
   python judgment_stats.py groupfill 202101 202504  # 所級去重素材回填（mig 186：同判決律師集合；只傳 lawyer_group_month_stats）
   python judgment_stats.py doctypefill 199601 202605 # 判決/裁定回填（強制重解、只傳 judge/lawyer 月表）
+  python judgment_stats.py appointfill 202105 202610 # 法院選任職務回填（強制重解、只傳 lawyer_appoint_month_stats）
   python judgment_stats.py causemap-resync [--dry-run] [--no-refresh]  # 案由分類規則改版後，全部鍵用現行規則重算（不重解月包）
 
 需要 7z 可執行檔（本機 scoop 已裝；GitHub Actions 需 apt install p7zip-full p7zip-rar）。
@@ -444,6 +445,112 @@ def extract_lawyer_blocks(jfull):
     return [b for b in blocks if len(b) >= 2]
 
 
+# ── 法院選任職務（mig 319）──
+# 律師不是當代理人，而是被法院選任為特別代理人／遺產管理人／破產管理人…的裁判。
+# extract_lawyers() 只認「訴訟代理人／辯護人」標籤，這類裁判原本完全沒算到律師頭上
+# （2026-12 盤點：臺北律師公會願任名單上，遺產管理人件數前四名的訴訟代理件數都只是中小量）。
+# 只收帶「律師」稱謂的人：遺產管理人常是國有財產署、特別代理人常是親屬，沒有稱謂的一律不收
+# （不拿姓名去對名冊，同名會誤掛）。所以是下限：裁判書沒寫「律師」兩字的選任抓不到。
+# 單位＝裁判書（一份裁判同人同職務算一次），不是「被選任次數」——選任裁定、之後以該身分
+# 當被告的訴訟、報酬裁定都各算一件。
+# 與 extract_lawyers() 的重疊：「特別代理人」標籤含「代理人」三字，該函式的光桿代理人規則本來就
+# 會把它算進 lawyer_month_stats；其餘職務標籤不含「代理人」，原本沒算。兩邊各算各的、不互相扣。
+# 標籤長的在前：同一位置「遺產管理人」要先於光桿「管理人」比中。
+APPOINT_LABELS = (
+    ('特別代理人', '特別代理人'),
+    ('遺產管理人', '遺產管理人'),
+    ('遺囑執行人', '遺囑執行人'),
+    ('破產管理人', '破產管理人'),
+    ('財產管理人', '財產管理人'),
+    ('臨時管理人', '臨時管理人'),
+    ('程序監理人', '程序監理人'),
+    ('重整監督人', '重整人或重整監督人'),
+    ('重整人', '重整人或重整監督人'),
+    ('清算人', '清算人'),
+    ('監查人', '破產監查人'),
+    ('檢查人', '檢查人'),
+    ('受託人', '信託受託人'),
+    # 光桿「監督人／管理人」只在消債事件才算（更生監督人、清算管理人），見 extract_appointed
+    ('監督人', '消債監督人或管理人'),
+    ('管理人', '消債監督人或管理人'),
+)
+APPOINT_ROLE_OF = dict(APPOINT_LABELS)
+_AP_LBL = '|'.join(k for k, _ in APPOINT_LABELS)
+_AP_NAME = r'([一-鿿]{2,4})\n?律師'
+# 以下 regex 都比「去掉行內空白、保留換行」的全文開頭（_ap_flat）：當事人欄常在姓名與身分之間折行。
+# A 當事人欄標籤：「特別代理人　王○○律師」「遺產管理人即王○○律師」
+RE_AP_LABEL = re.compile(r'(' + _AP_LBL + r')(?:即|：|:)?' + _AP_NAME)
+# B 以該身分當當事人：「被告　王○○律師即甲之遺產管理人」「聲請人王○○律師（即被繼承人甲之遺產管理人）」
+#   姓名前必須是行首、當事人標籤尾字或頓號，否則 {2,4} 會把「被告王○○」的「告」吃進姓名
+RE_AP_AS = re.compile(r'(?:^|[\n人告即兼、，及與])' + _AP_NAME
+                      + r'(?:（[^）]{0,30}）)?\n?[（(]?即[^，。；]{0,40}?(' + _AP_LBL + r')')
+# C 主文／理由的選任句：「選任王○○律師於本院…事件，為相對人甲公司之特別代理人」
+#   「為」前後放寬到 150 字：被繼承人後面常接一長串括號（性別、生日、身分證、地址、死亡日）
+RE_AP_VERB = re.compile(r'(?<!受)(?:選任|選派|指定|改任|改派)(?:關係人|相對人|聲請人)?' + _AP_NAME
+                        + r'[^。；]{0,150}?為[^。；]{0,150}?(' + _AP_LBL + r')')
+# D 「受選任人　王○○律師」（臺中地院選任遺產管理人裁定的當事人欄）、
+#   「聲請人　王○○律師」獨占一行（遺產管理人聲請公示催告、聲請酌定報酬）：職務取全文開頭第一個出現的標籤
+RE_AP_SELECTED = re.compile(r'受選任人' + _AP_NAME)
+RE_AP_APPLICANT = re.compile(r'(?:^|\n)聲請人' + _AP_NAME + r'(?=\n|$)')
+RE_AP_FIRST_LABEL = re.compile(_AP_LBL)
+RE_AP_FEE = re.compile(r'酌定[^。]{0,30}(?:報酬|酬金)|(?:報酬|酬金)[^。]{0,20}酌定|公示催告')
+_AP_BARE = ('監督人', '管理人')
+_AP_NAME_PREFIX = ('被告', '原告', '上訴人', '聲請人', '相對人', '抗告人', '債務人', '債權人', '關係人',
+                   '向', '由', '人', '告', '即', '兼')
+# 假名字：「願任遺產管理人之名冊律師」「指定遺產管理人案件律師名單」「另選派公益律師」「程序監理人執行律師職務」
+RE_AP_BAD_NAME = re.compile(
+    r'[之為或及等於與並其該由經請案件]|名冊|公益|執行|擔任|選任|指定|選派|會計|專業|公會|法院|上列|下列|前開|所列')
+
+
+def _ap_flat(text):
+    return '\n'.join(x for x in (re.sub(r'[ \t\r　]', '', ln) for ln in text.splitlines()) if x)
+
+
+def extract_appointed(jfull, jcase=''):
+    """回傳 [(律師名, 職務)]（同一份裁判同人同職務只留一筆）。"""
+    flat = _ap_flat(jfull[:4000])
+    if '律師' not in flat:
+        return []
+    consumer_debt = '消債' in jcase or '消費者債務清理' in flat
+    out = []
+
+    def add(name, label):
+        if label in _AP_BARE and not consumer_debt:
+            return
+        # {2,4} 會把姓名前的當事人標籤尾巴一起吃進來（「被告張九」「向鄭崇文」「人林助信」），切掉
+        while True:
+            for pre in _AP_NAME_PREFIX:
+                if name.startswith(pre) and len(name) - len(pre) >= 2:
+                    name = name[len(pre):]
+                    break
+            else:
+                break
+        if RE_BAD_NAME.search(name) or RE_AP_BAD_NAME.search(name):
+            return
+        item = (name, APPOINT_ROLE_OF[label])
+        if item not in out:
+            out.append(item)
+
+    for m in RE_AP_LABEL.finditer(flat):
+        add(m.group(2), m.group(1))
+    for m in RE_AP_AS.finditer(flat):
+        add(m.group(1), m.group(2))
+    for m in RE_AP_VERB.finditer(flat.replace('\n', '')):
+        add(m.group(1), m.group(2))
+    first = None
+    for lm in RE_AP_FIRST_LABEL.finditer(flat):
+        if lm.group(0) not in _AP_BARE or consumer_debt:
+            first = lm.group(0)
+            break
+    if first:
+        for m in RE_AP_SELECTED.finditer(flat):
+            add(m.group(1), first)
+        if RE_AP_FEE.search(flat[:1200]):
+            for m in RE_AP_APPLICANT.finditer(flat[:600]):
+                add(m.group(1), first)
+    return out
+
+
 # ── 民事訴訟標的金額（mig 170）──
 # 常見寫法：「本件訴訟標的金額為新臺幣X元」「訴訟標的價額核定為新臺幣X元」
 # 「訴訟標的金（價）額」…金額限阿拉伯數字（含千分位逗號），國字金額（96萬元）
@@ -737,6 +844,7 @@ def parse(yyyymm):
     # 這裡是月更常態輸出（兩邊聚合邏輯需一致）
     jcagg = defaultdict(int)   # (法官,法院,字別) 人次 → judge_month_jcase
     ccagg = defaultdict(int)   # (法院,字別) 案件數（含未抽到法官）→ court_month_jcase
+    apagg = defaultdict(int)   # (律師,法院,職務) 法院選任職務的裁判數（mig 319）
     n_files = 0
     n_no_judge = 0
     t0 = time.time()
@@ -765,6 +873,8 @@ def parse(yyyymm):
                 ccagg[(court, jcase)] += 1
             ck = f'{cat}|{norm_cause(doc.get("JTITLE") or "")}'
             cause_keys.add(ck)
+            for aname, arole in extract_appointed(jfull, jcase):
+                apagg[(aname, court, arole)] += 1
             lawyers = extract_lawyers(jfull)
             for lname in lawyers:
                 la = lagg[(lname, court)]
@@ -891,8 +1001,11 @@ def parse(yyyymm):
               for k, v in jcagg.items()]
     ccrows = [{'court_name': k[0], 'yyyymm': yyyymm, 'jcase': k[1], 'n': v}
               for k, v in ccagg.items()]
+    aprows = [{'name': k[0], 'court_name': k[1], 'yyyymm': yyyymm, 'role': k[2], 'case_count': v}
+              for k, v in apagg.items()]
     with open(out_path, 'w', encoding='utf-8') as f:
         json.dump({'judges': rows, 'lawyers': lrows, 'prosecutors': prows,
+                   'lawyer_appoint': aprows,
                    'lawyer_judge': ljrows, 'cocounsel': corows, 'opposing': oprows,
                    'judge_jcase': jcrows, 'court_jcase': ccrows,
                    'pair_month': pmrows, 'amount_month': amrows,
@@ -906,6 +1019,7 @@ def parse(yyyymm):
           f'{len(lrows)} 個 (律師,法院) 組合，{len(prows)} 個 (檢察官,檢察署) 組合，'
           f'{len(ljrows)} 律師×法官／{len(corows)} 協同／{len(oprows)} 對造 pair，'
           f'{len(pmrows)} 同方共列 pair，{len(ggrows)} 同案律師組合，'
+          f'{len(aprows)} 個 (律師,法院,選任職務) 組合，'
           f'民事金額覆蓋 {n_civil_amt}/{n_civil}，'
           f'{n_no_judge} 份未抽到法官，{(time.time()-t0)/60:.1f} 分鐘')
     return out_path
@@ -1070,6 +1184,9 @@ def upload(yyyymm, tables=None):
         _upload_rows('lawyer_pair_month_stats', yyyymm, data['pair_month'], ym_col='ym')
     if data.get('amount_month') and want('lawyer_amount_month_stats'):
         _upload_rows('lawyer_amount_month_stats', yyyymm, data['amount_month'], ym_col='ym')
+    # 法院選任職務（mig 319；舊 agg.json 無此 key 時略過，該月由 appointfill 覆蓋）
+    if data.get('lawyer_appoint') and want('lawyer_appoint_month_stats'):
+        _upload_rows('lawyer_appoint_month_stats', yyyymm, data['lawyer_appoint'])
     # 所級去重素材（mig 186；舊 agg.json 無此 key 時略過，該月由 groupfill 覆蓋）
     if data.get('lawyer_group') and want('lawyer_group_month_stats'):
         _upload_rows('lawyer_group_month_stats', yyyymm, data['lawyer_group'], ym_col='ym')
@@ -1148,6 +1265,8 @@ REFRESH_CHAIN = (
     ('refresh_lawyer_judgment_stats', ('lawyer_judgment_stats', 'refreshed_at'), 600),
     ('refresh_lawyer_region_stats', ('lawyer_region_year_stats', 'refreshed_at'), 600),
     ('refresh_lawyer_cause_stats', ('lawyer_cause_stats', 'refreshed_at'), 900),
+    # 法院選任職務彙總（mig 319）；錨在 lawyer_month_stats 最新月，放在律師 rollup 之後
+    ('refresh_lawyer_appoint_stats', ('lawyer_appoint_stats', 'refreshed_at'), 300),
     ('refresh_judge_changes', ('judge_changes', 'detected_at'), 600),
     # judge_changes 是 TRUNCATE 重建，遷調配對欄要跟著補（migration 084）
     ('refresh_judge_change_transfers', None, 600),
@@ -1531,6 +1650,46 @@ if __name__ == '__main__':
                     failed.append(ym)
         if failed:
             print(f'最終失敗月份: {failed}')
+            sys.exit(1)
+    elif cmd == 'appointfill':
+        # 法院選任職務回填（mig 319）：強制重解（舊 agg 快取沒有 lawyer_appoint），只傳這一張月表，
+        # 其餘月表內容不變、不重傳（pair 三表是滾動視窗，老月份重傳會灌回已 prune 的列）。
+        # 冪等：該月已有列就跳過；真的 0 筆的月份（早年）每次都會重解，區間請從 2000 年以後起跳。
+        # 收尾只刷這張表的彙總，不跑整條 refresh 鏈。
+        AP_TABLES = ('lawyer_appoint_month_stats',)
+        force = '--force' in sys.argv
+        failed = []
+        for ym in month_range(sys.argv[2], sys.argv[3]):
+            try:
+                if not force and _month_has_rows('lawyer_appoint_month_stats', 'yyyymm', ym):
+                    print(f'{ym}: 選任職務已上傳，跳過')
+                    continue
+                old_agg = os.path.join(WORK_DIR, f'{ym}_agg.json')
+                if os.path.exists(old_agg):
+                    os.remove(old_agg)
+                print(f'=== {ym} ===')
+                download(ym)
+                parse(ym)
+                upload(ym, tables=AP_TABLES)
+                cleanup(ym, purge_rar=True)
+            except Exception as e:
+                print(f'{ym}: 失敗 — {e}，90 秒後重試上傳一次')
+                time.sleep(90)
+                try:
+                    upload(ym, tables=AP_TABLES)
+                    cleanup(ym, purge_rar=True)
+                    print(f'{ym}: 重試成功')
+                except Exception as e2:
+                    print(f'{ym}: 重試仍失敗 — {e2}（重 dispatch 可補跑）')
+                    failed.append(ym)
+        if '--no-refresh' not in sys.argv:
+            ok, detail = _call_rpc('refresh_lawyer_appoint_stats',
+                                   marker=('lawyer_appoint_stats', 'refreshed_at'), wait_max=360, tries=2)
+            print(f'refresh_lawyer_appoint_stats: {"OK" if ok else "失敗"} {detail}')
+            if not ok:
+                failed.append('refresh')
+        if failed:
+            print(f'最終失敗: {failed}')
             sys.exit(1)
     elif cmd == 'pairamtfill':
         # 逐案層回填（mig 170）：同 block 共同列名 pair ＋ 民事標的金額。
