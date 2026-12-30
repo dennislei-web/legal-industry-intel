@@ -551,6 +551,107 @@ def extract_appointed(jfull, jcase=''):
     return out
 
 
+# ── 法院選任職務的報酬金額（mig 321）──
+# 報酬裁定的主文寫法（2026-09 月包實測）：
+#   「聲請人任被繼承人○○遺產管理人之報酬酌定為新臺幣陸萬元」「…特別代理人之律師酬金酌定為新臺幣25,000元」
+#   「…報酬及墊付費用合計新臺幣壹拾貳萬元」（含代墊費用，incl_cost）
+#   「聲請人應預納特別代理人酬金新臺幣20,000元」（選任時的暫定預納，kind=advance，不是最後核定）
+#   「按月…每人新臺幣25萬元」「每月新臺幣伍萬元」（按月計，kind=monthly）
+# 只取主文裡第一個同時有「報酬／酬金」與金額的句子；同一份裁判有多位受選任律師時，
+# 句子裡點名誰就記誰，沒點名就不記（分不出是誰的）。
+_CN_DIGIT = {'零': 0, '〇': 0, '○': 0, '一': 1, '壹': 1, '二': 2, '貳': 2, '兩': 2, '三': 3, '參': 3, '叁': 3,
+             '四': 4, '肆': 4, '五': 5, '伍': 5, '六': 6, '陸': 6, '七': 7, '柒': 7, '八': 8, '捌': 8, '九': 9, '玖': 9}
+_CN_UNIT = {'十': 10, '拾': 10, '百': 100, '佰': 100, '千': 1000, '仟': 1000}
+_FW_DIGITS = str.maketrans('０１２３４５６７８９', '0123456789')
+RE_AP_MAIN = re.compile(r'主文(.{0,800}?)(?:事實及理由|理由|事實)')
+RE_AP_AMOUNT = re.compile(r'新[臺台]幣(?:[（(]下同[）)])?([0-9０-９,，零〇○壹貳參叁肆伍陸柒捌玖拾佰仟萬億一二三四五六七八九十百千兩]+)元')
+AP_FEE_MIN, AP_FEE_MAX = 1000, 50000000
+
+
+def _cn_section(t):
+    """萬以下的一段：純數字、或國字（含「3仟」這種混寫）。失敗回 None。"""
+    if not t:
+        return 0
+    if t.isdigit():
+        return int(t)
+    total, cur, seen = 0, None, False
+    for ch in t:
+        if ch.isdigit():
+            cur = (cur or 0) * 10 + int(ch)
+        elif ch in _CN_DIGIT:
+            cur = _CN_DIGIT[ch] if cur is None or seen else cur * 10 + _CN_DIGIT[ch]
+            seen = False
+        elif ch in _CN_UNIT:
+            total += (1 if cur is None else cur) * _CN_UNIT[ch]
+            cur, seen = None, False
+        else:
+            return None
+    return total + (cur or 0)
+
+
+def parse_cn_amount(t):
+    """「陸萬」「3萬5,000」「壹拾貳萬」「25,000」→ int；看不懂回 None。"""
+    t = t.translate(_FW_DIGITS).replace(',', '').replace('，', '')
+    if not t:
+        return None
+    total = 0
+    for unit, mult in (('億', 100000000), ('萬', 10000)):
+        if unit in t:
+            head, t = t.split(unit, 1)
+            v = _cn_section(head)
+            if v is None or v == 0:
+                return None
+            total += v * mult
+    v = _cn_section(t)
+    if v is None:
+        return None
+    return total + v
+
+
+def extract_appoint_fee(jfull, appointed):
+    """appointed＝extract_appointed 的結果。回傳 (律師名, 職務, 金額, kind, incl_cost) 或 None。"""
+    if not appointed:
+        return None
+    flat = RE_WS.sub('', jfull[:6000])
+    m = RE_AP_MAIN.search(flat)
+    if not m:
+        return None
+    for sent in re.split(r'[。；]', m.group(1)):
+        if '報酬' not in sent and '酬金' not in sent:
+            continue
+        am = RE_AP_AMOUNT.search(sent)
+        if not am:
+            continue
+        amount = parse_cn_amount(am.group(1))
+        if amount is None or not (AP_FEE_MIN <= amount <= AP_FEE_MAX):
+            return None
+        names = []
+        for n, _r in appointed:
+            if n not in names:
+                names.append(n)
+        named = [n for n in names if n in sent]
+        if len(named) == 1:
+            name = named[0]
+        elif len(names) == 1 and not named:
+            name = names[0]
+        else:
+            return None
+        role = next((r for n, r in appointed if n == name), appointed[0][1])
+        lm = RE_AP_FIRST_LABEL.search(sent)
+        if lm and lm.group(0) not in _AP_BARE:
+            role = APPOINT_ROLE_OF[lm.group(0)]
+        pre = sent[:am.start()]
+        if '每月' in sent or '按月' in sent or '每年' in sent or '按年' in sent:
+            kind = 'monthly'
+        elif '預納' in pre or '暫定' in pre or '預付' in pre or '暫先' in pre:
+            kind = 'advance'
+        else:
+            kind = 'fixed'
+        incl_cost = bool(re.search(r'(?:報酬|酬金)(?:及|與|暨|、)[^，、]{0,12}費用|合計|共計', pre))
+        return (name, role, amount, kind, incl_cost)
+    return None
+
+
 # ── 民事訴訟標的金額（mig 170）──
 # 常見寫法：「本件訴訟標的金額為新臺幣X元」「訴訟標的價額核定為新臺幣X元」
 # 「訴訟標的金（價）額」…金額限阿拉伯數字（含千分位逗號），國字金額（96萬元）
@@ -845,6 +946,7 @@ def parse(yyyymm):
     jcagg = defaultdict(int)   # (法官,法院,字別) 人次 → judge_month_jcase
     ccagg = defaultdict(int)   # (法院,字別) 案件數（含未抽到法官）→ court_month_jcase
     apagg = defaultdict(int)   # (律師,法院,職務) 法院選任職務的裁判數（mig 319）
+    apfees = {}                # (jid,律師,職務) → 報酬裁定一筆（mig 321）
     n_files = 0
     n_no_judge = 0
     t0 = time.time()
@@ -873,8 +975,15 @@ def parse(yyyymm):
                 ccagg[(court, jcase)] += 1
             ck = f'{cat}|{norm_cause(doc.get("JTITLE") or "")}'
             cause_keys.add(ck)
-            for aname, arole in extract_appointed(jfull, jcase):
+            appointed = extract_appointed(jfull, jcase)
+            for aname, arole in appointed:
                 apagg[(aname, court, arole)] += 1
+            if appointed and ('報酬' in jfull or '酬金' in jfull):
+                fee = extract_appoint_fee(jfull, appointed)
+                if fee and doc.get('JID'):
+                    apfees[(doc['JID'], fee[0], fee[1])] = {
+                        'jid': doc['JID'], 'name': fee[0], 'court_name': court, 'yyyymm': yyyymm,
+                        'role': fee[1], 'amount': fee[2], 'kind': fee[3], 'incl_cost': fee[4]}
             lawyers = extract_lawyers(jfull)
             for lname in lawyers:
                 la = lagg[(lname, court)]
@@ -1005,7 +1114,7 @@ def parse(yyyymm):
               for k, v in apagg.items()]
     with open(out_path, 'w', encoding='utf-8') as f:
         json.dump({'judges': rows, 'lawyers': lrows, 'prosecutors': prows,
-                   'lawyer_appoint': aprows,
+                   'lawyer_appoint': aprows, 'lawyer_appoint_fees': list(apfees.values()),
                    'lawyer_judge': ljrows, 'cocounsel': corows, 'opposing': oprows,
                    'judge_jcase': jcrows, 'court_jcase': ccrows,
                    'pair_month': pmrows, 'amount_month': amrows,
@@ -1187,6 +1296,9 @@ def upload(yyyymm, tables=None):
     # 法院選任職務（mig 319；舊 agg.json 無此 key 時略過，該月由 appointfill 覆蓋）
     if data.get('lawyer_appoint') and want('lawyer_appoint_month_stats'):
         _upload_rows('lawyer_appoint_month_stats', yyyymm, data['lawyer_appoint'])
+    # 報酬裁定逐筆（mig 321）。有 key 就傳（空陣列也傳，才會把該月舊列清掉）
+    if 'lawyer_appoint_fees' in data and want('lawyer_appoint_fees'):
+        _upload_rows('lawyer_appoint_fees', yyyymm, data['lawyer_appoint_fees'])
     # 所級去重素材（mig 186；舊 agg.json 無此 key 時略過，該月由 groupfill 覆蓋）
     if data.get('lawyer_group') and want('lawyer_group_month_stats'):
         _upload_rows('lawyer_group_month_stats', yyyymm, data['lawyer_group'], ym_col='ym')
@@ -1656,12 +1768,14 @@ if __name__ == '__main__':
         # 其餘月表內容不變、不重傳（pair 三表是滾動視窗，老月份重傳會灌回已 prune 的列）。
         # 冪等：該月已有列就跳過；真的 0 筆的月份（早年）每次都會重解，區間請從 2000 年以後起跳。
         # 收尾只刷這張表的彙總，不跑整條 refresh 鏈。
-        AP_TABLES = ('lawyer_appoint_month_stats',)
+        AP_TABLES = ('lawyer_appoint_month_stats', 'lawyer_appoint_fees')
         force = '--force' in sys.argv
         failed = []
         for ym in month_range(sys.argv[2], sys.argv[3]):
             try:
-                if not force and _month_has_rows('lawyer_appoint_month_stats', 'yyyymm', ym):
+                # 兩張表都有該月的列才跳過（mig 321 加報酬表後，舊月份只有件數沒有報酬 → 會重解）
+                if (not force and _month_has_rows('lawyer_appoint_month_stats', 'yyyymm', ym)
+                        and _month_has_rows('lawyer_appoint_fees', 'yyyymm', ym)):
                     print(f'{ym}: 選任職務已上傳，跳過')
                     continue
                 old_agg = os.path.join(WORK_DIR, f'{ym}_agg.json')
