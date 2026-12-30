@@ -2537,6 +2537,7 @@
         <div class="kpi-card"><div class="kpi-label">被選任過的律師</div><div class="kpi-value" style="color:var(--blue);" id="amKpiLawyers">-</div><div class="kpi-sub" id="amKpiLawyersSub">-</div></div>
         <div class="kpi-card"><div class="kpi-label">全國前 10 名律師占比</div><div class="kpi-value" style="color:var(--gold);" id="amKpiTop10">-</div><div class="kpi-sub" id="amKpiTop10Sub">-</div></div>
         <div class="kpi-card"><div class="kpi-label">前三名占過半的法院</div><div class="kpi-value" style="color:var(--green);" id="amKpiConc">-</div><div class="kpi-sub" id="amKpiConcSub">-</div></div>
+        <div class="kpi-card"><div class="kpi-label">法院核定報酬（每件中位數）</div><div class="kpi-value" id="amKpiFee">-</div><div class="kpi-sub" id="amKpiFeeSub">-</div></div>
       </div>
       <div class="card" style="margin-bottom:16px;">
         <div class="card-title">&#127963; 各法院集中在誰 <span style="font-size:0.7rem;color:var(--text-muted);font-weight:400;">點任一列看該法院前 20 名律師</span></div>
@@ -2549,8 +2550,9 @@
               <th>前三名（件數）</th>
               <th style="text-align:right;" title="前三名律師的件數合計 ÷ 該法院件數">前三名占比</th>
               <th style="text-align:right;" title="件數由多到少累加，加到第幾位律師時超過該法院件數的一半。數字越小越集中">過半只要幾位</th>
+              <th style="text-align:right;" title="這個法院近 5 年報酬裁定核定金額的中位數（新臺幣元）；括號是裁定份數，少於 5 份不顯示">報酬中位數</th>
             </tr></thead>
-            <tbody id="amCourtBody"><tr><td colspan="6" class="loading">載入中</td></tr></tbody>
+            <tbody id="amCourtBody"><tr><td colspan="7" class="loading">載入中</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -2565,16 +2567,18 @@
               <th style="text-align:right;">件數</th>
               <th style="text-align:right;" title="該律師件數 ÷ 全國件數">占全國</th>
               <th style="text-align:right;" title="近 5 年在幾個法院有件數">跨幾個法院</th>
+              <th style="text-align:right;" title="這位律師近 5 年報酬裁定核定金額的中位數（新臺幣元）；括號是裁定份數">報酬中位數</th>
               <th style="text-align:right;">最近一件</th>
             </tr></thead>
-            <tbody id="amNationBody"><tr><td colspan="7" class="loading">載入中</td></tr></tbody>
+            <tbody id="amNationBody"><tr><td colspan="8" class="loading">載入中</td></tr></tbody>
           </table>
         </div>
       </div>
       <div style="font-size:0.75rem;color:var(--text-muted);line-height:1.7;">
         ※ 怎麼算的：單位是<b>裁判書</b>，不是被選任次數——選任裁定、之後以該身分當當事人的訴訟、報酬裁定、公示催告各算一件，所以一位遺產管理人接一個案子可能產生好幾件。
         只計裁判書上有寫「律師」稱謂的人（國有財產署、親屬擔任的不算），沒寫稱謂的抓不到，所以是下限。
-        依姓名彙總，名冊有同名律師的標 *，件數可能是兩個人合計，事務所不顯示。簡易庭併入所屬地方法院。
+        依姓名彙總，名冊有同名律師的標 *，件數可能是兩個人合計，事務所不顯示。簡易庭併入所屬地方法院。<br>
+        ※ 報酬：取自法院酌定／核定報酬的裁定主文，一份裁定算一筆，只算一次性核定的金額（按月計、選任時暫定預納的不算）。不是每個案子都有報酬裁定，<b>不能拿中位數乘件數當市場規模</b>；部分裁定的金額含代墊費用。
       </div>
     </div>
 
@@ -10302,6 +10306,7 @@ async function showLawyerDetail(name, certNumber) {
 
   // 並行撈：MOJ 詳細、官方彙總（含 by_year/cats jsonb）、逐法院月紀錄（畫像圖表用）、配對關係
   let appointStat = null;
+  let appointFees = [];
   let moj = null, stat = null, pairs = null, yearTrend = null, causeStat = null, clientConc = null, indepDirs = [], govTen = [], govHosts = {}, tipoAg = [], exJud = [], lawyerChanges = [], amountRows = [], feeRows = [], bookRows = [];
   const courtRows = [];
   const tasks = [
@@ -10323,6 +10328,8 @@ async function showLawyerDetail(name, certNumber) {
       .then(r => { causeStat = r.data; }),
     db.from('lawyer_appoint_stats').select('*').eq('name', name).maybeSingle()
       .then(r => { appointStat = r.data; }),
+    db.from('lawyer_appoint_fees').select('role,amount,kind,incl_cost,yyyymm').eq('name', name).order('yyyymm', { ascending: false }).limit(1000)
+      .then(r => { appointFees = r.data || []; }),
     db.from('lawyer_case_amount_stats').select('ym,bucket,cases').eq('name', name)
       .then(r => { amountRows = r.data || []; }),
     db.from('lawyer_case_fee_stats').select('ym,cases_200plus,appeal2_cases,appeal3_cases').eq('name', name)
@@ -10571,7 +10578,7 @@ async function showLawyerDetail(name, certNumber) {
     ${renderClientCard(clientConc, l.name_ambiguous)}
 
     ${renderCauseCard(causeStat, l.name_ambiguous)}
-    ${renderAppointCard(appointStat, l.name_ambiguous)}
+    ${renderAppointCard(appointStat, l.name_ambiguous, appointFees)}
 
     ${renderCaseAmountCard(amountRows, feeRows, l.name_ambiguous)}
 
@@ -10946,7 +10953,49 @@ function renderLawyerFirmHistoryCard(changes) {
 function appointRolesTip(roles) {
   return Object.entries(roles || {}).sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r} ${n}`).join('、');
 }
-function renderAppointCard(ap, ambiguous) {
+// 報酬金額顯示：6 萬、4.25 萬、3,000
+function fmtFeeAmt(v) {
+  if (v == null || isNaN(v)) return '-';
+  v = Math.round(v);
+  return v >= 10000 ? String(+(v / 10000).toFixed(2)) + ' 萬' : v.toLocaleString();
+}
+function feeMedian(arr) {
+  if (!arr.length) return null;
+  const a = [...arr].sort((x, y) => x - y), m = a.length >> 1;
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+// 律師個人頁：法院核定的報酬（mig 321，一列＝一份報酬裁定）
+function renderAppointFeeBlock(fees) {
+  const fixed = (fees || []).filter(f => f.kind === 'fixed');
+  const monthly = (fees || []).filter(f => f.kind === 'monthly');
+  const advance = (fees || []).filter(f => f.kind === 'advance');
+  if (!fixed.length && !monthly.length && !advance.length) {
+    return '<div style="font-size:0.82rem;margin-top:10px;color:var(--text-muted);">法院核定的報酬：近 5 年查不到這位律師的報酬裁定。</div>';
+  }
+  const byRole = {};
+  fixed.forEach(f => { (byRole[f.role] = byRole[f.role] || []).push(Number(f.amount)); });
+  const rows = Object.entries(byRole).sort((a, b) => b[1].length - a[1].length).map(([r, v]) => `<tr>
+      <td>${escHtml(r)}</td>
+      <td style="text-align:right;">${v.length}</td>
+      <td style="text-align:right;font-weight:600;color:var(--gold);">${fmtFeeAmt(feeMedian(v))}</td>
+      <td style="text-align:right;">${fmtFeeAmt(Math.min(...v))} ～ ${fmtFeeAmt(Math.max(...v))}</td>
+      <td style="text-align:right;">${fmtFeeAmt(v.reduce((a, b) => a + b, 0))}</td>
+    </tr>`).join('');
+  const extra = [];
+  if (monthly.length) extra.push(`按月計的 ${monthly.length} 份（${monthly.slice(0, 3).map(f => `${escHtml(f.role)}每月 ${fmtFeeAmt(f.amount)}`).join('、')}）`);
+  if (advance.length) extra.push(`選任時命預納的暫定金額 ${advance.length} 份（中位數 ${fmtFeeAmt(feeMedian(advance.map(f => Number(f.amount))))}）`);
+  const nCost = fixed.filter(f => f.incl_cost).length;
+  return `<div style="margin-top:14px;">
+      <div style="font-size:0.82rem;font-weight:600;margin-bottom:6px;">法院核定的報酬（近 5 年，單位：新臺幣元）</div>
+      ${rows ? `<div class="table-wrap"><table>
+        <thead><tr><th>職務</th><th style="text-align:right;">報酬裁定</th><th style="text-align:right;" title="把每份裁定的金額由小排到大，正中間那一份">每件中位數</th><th style="text-align:right;">最低 ～ 最高</th><th style="text-align:right;">合計</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>` : ''}
+      ${extra.length ? `<div style="font-size:0.8rem;margin-top:6px;">另有${extra.join('；')}，不列入上表。</div>` : ''}
+      <div style="font-size:0.72rem;color:var(--text-muted);margin-top:6px;line-height:1.6;">※ 一列是一份法院的報酬裁定，不是每個案子都有（遺產沒有錢、或沒聲請就不會有），所以裁定數比選任件數少很多，<b>不能拿中位數乘選任件數當收入</b>。${nCost ? `其中 ${nCost} 份主文寫的是「報酬及代墊費用合計」，金額含代墊費用。` : ''}</div>
+    </div>`;
+}
+
+function renderAppointCard(ap, ambiguous, fees) {
   if (!ap || !ap.cases_total) return '';
   const roles = Object.entries(ap.roles_5yr || {}).sort((a, b) => b[1] - a[1]);
   const rmax = roles.length ? roles[0][1] : 1;
@@ -10978,6 +11027,7 @@ function renderAppointCard(ap, ambiguous) {
         </div>
       </div>
       ${yearLine ? `<div style="font-size:0.82rem;margin-top:10px;">各年件數：${yearLine}</div>` : ''}
+      ${renderAppointFeeBlock(fees)}
       <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;line-height:1.6;">※ 遺產管理人、破產管理人、清算人等職務的件數<b>不在</b>上面「案件數」「案由組成」裡（那些只算訴訟代理人與辯護人）；特別代理人例外，原本就有算進案件數。單位是裁判書、不是被選任次數：選任裁定、之後以該身分當當事人的訴訟、報酬裁定各算一件。只計裁判書上有寫「律師」稱謂的，沒寫的抓不到，所以是下限。</div>
     </div>`;
 }
@@ -15813,7 +15863,7 @@ async function loadCorpmapOnce() {
     renderCorpGap(gap.data || []);
   } catch (e) {
     console.log('corpmap load error:', e);
-    document.getElementById('cmFirmBody').innerHTML = `<tr><td colspan="6" style="color:var(--red);font-size:0.8rem;">載入失敗：${escHtml(e.message || '')}</td></tr>`;
+    document.getElementById('cmFirmBody').innerHTML = `<tr><td colspan="7" style="color:var(--red);font-size:0.8rem;">載入失敗：${escHtml(e.message || '')}</td></tr>`;
     document.getElementById('cmGapBody').innerHTML = `<tr><td colspan="7" style="color:var(--red);font-size:0.8rem;">載入失敗：${escHtml(e.message || '')}</td></tr>`;
   }
 }
@@ -17951,7 +18001,7 @@ async function loadAppointMarketOnce() {
   if (error || !data || !data.length) {
     _amLoaded = false;
     document.getElementById('amCourtBody').innerHTML =
-      `<tr><td colspan="6" style="color:var(--red);font-size:0.8rem;">載入失敗：${escHtml((error && error.message) || '沒有資料')}</td></tr>`;
+      `<tr><td colspan="7" style="color:var(--red);font-size:0.8rem;">載入失敗：${escHtml((error && error.message) || '沒有資料')}</td></tr>`;
     return;
   }
   _amRoles = data;
@@ -17977,20 +18027,35 @@ async function amLoad() {
   const seq = ++_amSeq;
   const role = _amRole || null;
   const cb = document.getElementById('amCourtBody'), nb = document.getElementById('amNationBody');
-  cb.innerHTML = '<tr><td colspan="6" class="loading">載入中</td></tr>';
-  nb.innerHTML = '<tr><td colspan="7" class="loading">載入中</td></tr>';
-  const [cr, nr] = await Promise.all([
+  cb.innerHTML = '<tr><td colspan="7" class="loading">載入中</td></tr>';
+  nb.innerHTML = '<tr><td colspan="8" class="loading">載入中</td></tr>';
+  const [cr, nr, fr, fc] = await Promise.all([
     db.rpc('appoint_market_courts', { p_role: role }),
     db.rpc('appoint_market_lawyers', { p_role: role, p_court: null, p_limit: 20 }),
+    db.rpc('appoint_fee_roles'),
+    db.rpc('appoint_fee_courts', { p_role: role }),
   ]);
   if (seq !== _amSeq) return; // 已切到別的職務，丟掉這份較晚回來的結果
   if (cr.error || nr.error) {
     const msg = escHtml((cr.error || nr.error).message || '');
-    cb.innerHTML = `<tr><td colspan="6" style="color:var(--red);font-size:0.8rem;">載入失敗：${msg}</td></tr>`;
-    nb.innerHTML = '<tr><td colspan="7" class="loading">-</td></tr>';
+    cb.innerHTML = `<tr><td colspan="7" style="color:var(--red);font-size:0.8rem;">載入失敗：${msg}</td></tr>`;
+    nb.innerHTML = '<tr><td colspan="8" class="loading">-</td></tr>';
     return;
   }
   const courts = cr.data || [], nation = nr.data || [];
+  // 報酬（mig 321）：查不到不擋主表
+  const feeRole = role ? (fr.data || []).find(r => r.role === role) : null;
+  const feeByCourt = {};
+  (fc.data || []).forEach(r => { feeByCourt[r.court_name] = r; });
+  const feeEl = document.getElementById('amKpiFee'), feeSub = document.getElementById('amKpiFeeSub');
+  if (!role) { feeEl.textContent = '-'; feeSub.textContent = '各職務差很多，請選單一職務'; }
+  else if (!feeRole || !feeRole.n) { feeEl.textContent = '-'; feeSub.textContent = '近 5 年查不到一次性核定的報酬裁定'; }
+  else {
+    feeEl.textContent = fmtFeeAmt(feeRole.median) + (feeRole.median >= 10000 ? '元' : ' 元');
+    feeSub.textContent = `${feeRole.n.toLocaleString()} 份裁定，中間一半落在 ${fmtFeeAmt(feeRole.p25)}～${fmtFeeAmt(feeRole.p75)}` + (feeRole.n_monthly ? `；另 ${feeRole.n_monthly} 份按月計` : '');
+  }
+  const nationFees = await amFeeMap(nation.map(r => r.name), role, null);
+  if (seq !== _amSeq) return;
   const total = courts.reduce((a, c) => a + c.cases, 0);
   const nLawyers = role ? ((_amRoles.find(r => r.role === role) || {}).lawyers || 0) : null;
 
@@ -18021,17 +18086,31 @@ async function amLoad() {
       <td style="font-size:0.82rem;">${top3}</td>
       <td style="text-align:right;font-weight:600;color:${shareColor};">${amPct(c.top3_cases, c.cases)}</td>
       <td style="text-align:right;${small ? 'color:var(--text-muted);' : ''}">${c.lawyers_for_half != null ? c.lawyers_for_half + ' 位' : '-'}</td>
+      <td style="text-align:right;">${amFeeCell(feeByCourt[c.court_name], 5)}</td>
     </tr>
-    <tr id="amDetail_${i}" style="display:none;"><td colspan="6" style="padding:0 0 10px 18px;background:var(--bg-row);"></td></tr>`;
-  }).join('') || '<tr><td colspan="6" class="loading">這個職務近 5 年沒有資料</td></tr>';
+    <tr id="amDetail_${i}" style="display:none;"><td colspan="7" style="padding:0 0 10px 18px;background:var(--bg-row);"></td></tr>`;
+  }).join('') || '<tr><td colspan="7" class="loading">這個職務近 5 年沒有資料</td></tr>';
   window._amCourts = courts;
 
   // 全國前 20
-  nb.innerHTML = amLawyerRows(nation, total, true) || '<tr><td colspan="7" class="loading">沒有資料</td></tr>';
+  nb.innerHTML = amLawyerRows(nation, total, nationFees) || '<tr><td colspan="8" class="loading">沒有資料</td></tr>';
 }
 
-// 律師列：全國表（withSpread=true）與法院展開表共用
-function amLawyerRows(rows, denom, withSpread) {
+// 報酬格：中位數（裁定份數）；份數不到 minN 不顯示，避免一兩份就下結論
+function amFeeCell(f, minN) {
+  if (!f || !f.n || f.n < (minN || 1)) return '<span style="color:var(--text-muted);">-</span>';
+  return `${fmtFeeAmt(f.median)} <span style="color:var(--text-muted);font-size:0.75rem;">(${f.n})</span>`;
+}
+async function amFeeMap(names, role, court) {
+  const map = {};
+  if (!names.length) return map;
+  const { data } = await db.rpc('appoint_fee_lawyers', { p_names: names, p_role: role, p_court: court });
+  (data || []).forEach(r => { map[r.name] = r; });
+  return map;
+}
+
+// 律師列：全國表與法院展開表共用；feeMap＝{姓名: {n, median}}
+function amLawyerRows(rows, denom, feeMap) {
   return (rows || []).map((r, i) => {
     const nm = escHtml(r.name).replace(/'/g, "\\'");
     const others = Object.entries(r.roles || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join('、');
@@ -18042,6 +18121,7 @@ function amLawyerRows(rows, denom, withSpread) {
       <td style="text-align:right;font-weight:600;color:var(--gold);">${r.cases.toLocaleString()}</td>
       <td style="text-align:right;">${amPct(r.cases, denom)}</td>
       <td style="text-align:right;${r.n_courts === 1 ? 'color:var(--text-muted);' : ''}">${r.n_courts}</td>
+      <td style="text-align:right;">${amFeeCell((feeMap || {})[r.name], 1)}</td>
       <td style="text-align:right;color:var(--text-muted);font-size:0.8rem;">${amYm(r.last_ym)}</td>
     </tr>`;
   }).join('');
@@ -18061,6 +18141,8 @@ async function amToggleCourt(i) {
   const { data, error } = await db.rpc('appoint_market_lawyers', { p_role: _amRole || null, p_court: c.court_name, p_limit: 20 });
   if (seq !== _amSeq) return;
   if (error) { cell.innerHTML = `<div style="color:var(--red);font-size:0.8rem;padding:10px;">載入失敗：${escHtml(error.message || '')}</div>`; return; }
+  const courtFees = await amFeeMap((data || []).map(r => r.name), _amRole || null, c.court_name);
+  if (seq !== _amSeq) return;
   cell.dataset.loaded = '1';
   cell.innerHTML = `<table style="margin-top:6px;">
     <thead><tr>
@@ -18068,9 +18150,10 @@ async function amToggleCourt(i) {
       <th style="text-align:right;">在這個法院的件數</th>
       <th style="text-align:right;" title="該律師在這個法院的件數 ÷ 這個法院的件數">占這個法院</th>
       <th style="text-align:right;" title="這位律師近 5 年在幾個法院有件數；1＝只在這個法院">跨幾個法院</th>
+      <th style="text-align:right;" title="這位律師在這個法院的報酬裁定核定金額中位數（新臺幣元）；括號是裁定份數">報酬中位數</th>
       <th style="text-align:right;">最近一件</th>
     </tr></thead>
-    <tbody>${amLawyerRows(data, c.cases, false)}</tbody>
+    <tbody>${amLawyerRows(data, c.cases, courtFees)}</tbody>
   </table>
   ${c.lawyers > 20 ? `<div style="font-size:0.75rem;color:var(--text-muted);padding:6px 4px;">只列前 20 名；這個法院共有 ${c.lawyers} 位律師有件數。</div>` : ''}`;
 }

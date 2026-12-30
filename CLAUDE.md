@@ -302,6 +302,10 @@
     （件數、律師人數、前三名、前三名占比、過半只要幾位），點列展開該法院前 20 名；下方全國前 20 名。三支讀取 RPC
     `appoint_market_roles／_courts(p_role)／_lawyers(p_role,p_court,p_limit)` 直接即時算月表（1.6 萬列，不另建彙總）；
     只給登入者、SECURITY INVOKER。事務所只在名冊姓名唯一時帶出
+  - **報酬金額（mig 321，2026-12-30）**：`extract_appoint_fee()` 從報酬裁定主文抓金額（含國字）→ `lawyer_appoint_fees`
+    （一列＝一份裁定；`kind` fixed／advance 選任時暫定預納／monthly 按月計；`incl_cost`＝含代墊費用）。統計只用 fixed。
+    顯示在律師個人頁選任卡與選任市場分頁（RPC `appoint_fee_roles／_courts／_lawyers`）。不是每案都有報酬裁定，
+    **不能拿中位數乘選任件數**。`appointfill` 兩張表都有該月才跳過
   - 光桿「監督人／管理人」只在消債事件算；姓名前綴誤吃（「被告張九」）與假名字（「名冊律師」「公益律師」）的過濾在函式內
 
 ## 所級案件量去重（migration 186，2026-09-01）
