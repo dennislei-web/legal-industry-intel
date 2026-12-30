@@ -13,6 +13,10 @@ on:
         description: '月份區間 shards（JSON array，格式 "起-迄"）'
         required: false
         default: '["202111-202204","202205-202210","202211-202304","202305-202310","202311-202404","202405-202410","202411-202504","202505-202510","202511-202604","202605-202610"]'
+      force:
+        description: '已有資料的月份也重解（抽取規則改過時用），填 true'
+        required: false
+        default: 'false'
 
 concurrency:
   group: judgment-appointfill
@@ -59,7 +63,7 @@ jobs:
         working-directory: scripts
         run: |
           RANGE="${{ matrix.range }}"
-          python judgment_stats.py appointfill "${RANGE%-*}" "${RANGE#*-}" --no-refresh
+          python judgment_stats.py appointfill "${RANGE%-*}" "${RANGE#*-}" --no-refresh ${{ github.event.inputs.force == 'true' && '--force' || '' }}
 
   refresh:
     runs-on: ubuntu-latest

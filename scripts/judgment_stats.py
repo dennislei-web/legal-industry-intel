@@ -566,6 +566,7 @@ _FW_DIGITS = str.maketrans('０１２３４５６７８９', '0123456789')
 RE_AP_MAIN = re.compile(r'主文(.{0,800}?)(?:事實及理由|理由|事實)')
 RE_AP_AMOUNT = re.compile(r'新[臺台]幣(?:[（(]下同[）)])?([0-9０-９,，零〇○壹貳參叁肆伍陸柒捌玖拾佰仟萬億一二三四五六七八九十百千兩]+)元')
 AP_FEE_MIN, AP_FEE_MAX = 1000, 50000000
+RE_AP_COURT_COST = re.compile(r'(?:程序費用?|聲請費用?|裁判費用?|抗告費用?)[^，、。）)]{0,4}$')
 
 
 def _cn_section(t):
@@ -619,7 +620,10 @@ def extract_appoint_fee(jfull, appointed):
     for sent in re.split(r'[。；]', m.group(1)):
         if '報酬' not in sent and '酬金' not in sent:
             continue
-        am = RE_AP_AMOUNT.search(sent)
+        # 跳過緊接在「程序費用／聲請費／裁判費」後面的金額：士林地院寫
+        # 「報酬及管理費用（已含本次聲請程序費用新臺幣1,500元）核定為新臺幣114,545元」
+        am = next((x for x in RE_AP_AMOUNT.finditer(sent)
+                   if not RE_AP_COURT_COST.search(sent[:x.start()])), None)
         if not am:
             continue
         amount = parse_cn_amount(am.group(1))
