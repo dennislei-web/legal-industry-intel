@@ -2524,6 +2524,60 @@
     </div>
 
     <!-- ==================== TAB: NLWATCH (併購觀察名單；2026-09-01 自商標專利頁抽出，喆律戰情區) ==================== -->
+    <div id="tab-appointmkt" class="tab-content">
+      <div style="font-size:0.85rem;color:var(--text-muted);margin-bottom:14px;line-height:1.7;">
+        律師不是當代理人，而是<strong>被法院選任</strong>為遺產管理人、特別代理人、破產管理人、清算人等職務的市場。每個法院各有固定找的幾位，看全國排名看不出來，所以按法院攤開。
+        資料源：司法院裁判書開放資料（近 5 年，<span id="amPeriod">-</span>），每月更新。
+      </div>
+      <div class="search-bar" style="margin-bottom:14px;">
+        <select id="amRole" onchange="amSetRole(this.value)" style="max-width:340px;"><option value="">載入中</option></select>
+      </div>
+      <div class="kpi-grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px;">
+        <div class="kpi-card"><div class="kpi-label">裁判書件數（近 5 年）</div><div class="kpi-value" id="amKpiCases">-</div><div class="kpi-sub" id="amKpiCasesSub">-</div></div>
+        <div class="kpi-card"><div class="kpi-label">被選任過的律師</div><div class="kpi-value" style="color:var(--blue);" id="amKpiLawyers">-</div><div class="kpi-sub" id="amKpiLawyersSub">-</div></div>
+        <div class="kpi-card"><div class="kpi-label">全國前 10 名律師占比</div><div class="kpi-value" style="color:var(--gold);" id="amKpiTop10">-</div><div class="kpi-sub" id="amKpiTop10Sub">-</div></div>
+        <div class="kpi-card"><div class="kpi-label">前三名占過半的法院</div><div class="kpi-value" style="color:var(--green);" id="amKpiConc">-</div><div class="kpi-sub" id="amKpiConcSub">-</div></div>
+      </div>
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">&#127963; 各法院集中在誰 <span style="font-size:0.7rem;color:var(--text-muted);font-weight:400;">點任一列看該法院前 20 名律師</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>法院</th>
+              <th style="text-align:right;">件數</th>
+              <th style="text-align:right;" title="近 5 年在該法院至少有 1 件的律師人數">律師人數</th>
+              <th>前三名（件數）</th>
+              <th style="text-align:right;" title="前三名律師的件數合計 ÷ 該法院件數">前三名占比</th>
+              <th style="text-align:right;" title="件數由多到少累加，加到第幾位律師時超過該法院件數的一半。數字越小越集中">過半只要幾位</th>
+            </tr></thead>
+            <tbody id="amCourtBody"><tr><td colspan="6" class="loading">載入中</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">&#128100; 全國前 20 名律師 <span style="font-size:0.7rem;color:var(--text-muted);font-weight:400;">不分法院合計</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th style="width:44px;">名次</th>
+              <th>律師</th>
+              <th>事務所</th>
+              <th style="text-align:right;">件數</th>
+              <th style="text-align:right;" title="該律師件數 ÷ 全國件數">占全國</th>
+              <th style="text-align:right;" title="近 5 年在幾個法院有件數">跨幾個法院</th>
+              <th style="text-align:right;">最近一件</th>
+            </tr></thead>
+            <tbody id="amNationBody"><tr><td colspan="7" class="loading">載入中</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div style="font-size:0.75rem;color:var(--text-muted);line-height:1.7;">
+        ※ 怎麼算的：單位是<b>裁判書</b>，不是被選任次數——選任裁定、之後以該身分當當事人的訴訟、報酬裁定、公示催告各算一件，所以一位遺產管理人接一個案子可能產生好幾件。
+        只計裁判書上有寫「律師」稱謂的人（國有財產署、親屬擔任的不算），沒寫稱謂的抓不到，所以是下限。
+        依姓名彙總，名冊有同名律師的標 *，件數可能是兩個人合計，事務所不顯示。簡易庭併入所屬地方法院。
+      </div>
+    </div>
+
     <div id="tab-nlwatch" class="tab-content">
       <!-- 併購觀察名單（admin 限定：名單在 ip_watchlist admin-only 表，指標由 tipo_* 即時計算） -->
       <div class="card" id="nlWatchCard" style="display:none;margin-top:16px;border:1px solid var(--gold);">
@@ -5170,6 +5224,7 @@ const SECTIONS = {
     { tab: 'domain', label: '訴訟市場', group: '市場與需求端' },
     { tab: 'corpmap', label: '企業版圖', group: '市場與需求端' },
     { tab: 'govtender', label: '政府標案', group: '市場與需求端' },
+    { tab: 'appointmkt', label: '法院選任市場', group: '市場與需求端' },
     { tab: 'supply', label: '供給預測', group: '鄰接市場與人力' },
     { tab: 'laf', label: '法扶市場', group: '鄰接市場與人力' },
     { tab: 'adr', label: '調解與仲裁', group: '鄰接市場與人力' },
@@ -5264,6 +5319,7 @@ function showTab(tab) {
   if (tab === 'notary') loadNotaryOnce();
   if (tab === 'landagent') loadLandagentOnce();
   if (tab === 'nonlit') loadNonlitOnce();
+  if (tab === 'appointmkt') loadAppointMarketOnce();
   if (tab === 'nlwatch' && isAdmin) loadNlWatchlist();
   if (tab === 'adwatch' && isAdmin) loadAdWatchOnce();
   if (tab === 'fieldnotes' && isAdmin) loadFieldNotes();
@@ -12209,6 +12265,7 @@ const SOURCE_PAGES = {
   '司法院裁判書開放資料': [
     { sec: 'lawyer', tab: 'overview', label: '律師＞總覽（出庭/案由統計）' },
     { sec: 'lawyer', tab: 'lawyers', label: '律師＞律師名錄（法院選任職務件數）' },
+    { sec: 'industry', tab: 'appointmkt', label: '產業分析＞法院選任市場' },
     { sec: 'lawyer', tab: 'firm-overview', label: '律師＞事務所總覽（版圖戰力）' },
     { sec: 'industry', tab: 'corpmap', label: '產業分析＞企業客戶版圖' },
     { sec: 'judge', tab: 'judge-overview', label: '司法人員＞法官總覽' },
@@ -17878,6 +17935,146 @@ function _nlChart(id, cfg) {
   _nlCharts[id] = new Chart(el.getContext('2d'), cfg);
   requestAnimationFrame(() => { if (_nlCharts[id]) _nlCharts[id].resize(); });
 }
+// ============================================================
+// 法院選任市場（mig 320）：各法院的選任職務集中在哪幾位律師
+// 資料：appoint_market_roles／appoint_market_courts／appoint_market_lawyers（近 60 個月，口徑見 migration 註解）
+// ============================================================
+let _amLoaded = false, _amRoles = [], _amRole = '遺產管理人', _amSeq = 0, _amOpenCourt = null;
+const amYm = ym => ym ? `${ym.slice(0, 4)}-${ym.slice(4)}` : '-';
+const amPct = (n, d) => d ? (n / d * 100).toFixed(0) + '%' : '-';
+const amShort = c => String(c || '').replace(/^臺灣/, '').replace(/^福建/, '');
+
+async function loadAppointMarketOnce() {
+  if (_amLoaded) return;
+  _amLoaded = true;
+  const { data, error } = await db.rpc('appoint_market_roles');
+  if (error || !data || !data.length) {
+    _amLoaded = false;
+    document.getElementById('amCourtBody').innerHTML =
+      `<tr><td colspan="6" style="color:var(--red);font-size:0.8rem;">載入失敗：${escHtml((error && error.message) || '沒有資料')}</td></tr>`;
+    return;
+  }
+  _amRoles = data;
+  const total = data.reduce((a, r) => a + r.cases, 0);
+  const sel = document.getElementById('amRole');
+  sel.innerHTML = data.map(r => `<option value="${escHtml(r.role)}">${escHtml(r.role)}（${r.cases.toLocaleString()} 件）</option>`).join('')
+    + `<option value="">全部職務合計（${total.toLocaleString()} 件）</option>`;
+  if (!data.some(r => r.role === _amRole)) _amRole = data[0].role;
+  sel.value = _amRole;
+  const from = data.reduce((m, r) => r.from_ym < m ? r.from_ym : m, data[0].from_ym);
+  const to = data.reduce((m, r) => r.to_ym > m ? r.to_ym : m, data[0].to_ym);
+  document.getElementById('amPeriod').textContent = `${amYm(from)} 到 ${amYm(to)}`;
+  amLoad();
+}
+
+function amSetRole(v) {
+  _amRole = v;
+  _amOpenCourt = null;
+  amLoad();
+}
+
+async function amLoad() {
+  const seq = ++_amSeq;
+  const role = _amRole || null;
+  const cb = document.getElementById('amCourtBody'), nb = document.getElementById('amNationBody');
+  cb.innerHTML = '<tr><td colspan="6" class="loading">載入中</td></tr>';
+  nb.innerHTML = '<tr><td colspan="7" class="loading">載入中</td></tr>';
+  const [cr, nr] = await Promise.all([
+    db.rpc('appoint_market_courts', { p_role: role }),
+    db.rpc('appoint_market_lawyers', { p_role: role, p_court: null, p_limit: 20 }),
+  ]);
+  if (seq !== _amSeq) return; // 已切到別的職務，丟掉這份較晚回來的結果
+  if (cr.error || nr.error) {
+    const msg = escHtml((cr.error || nr.error).message || '');
+    cb.innerHTML = `<tr><td colspan="6" style="color:var(--red);font-size:0.8rem;">載入失敗：${msg}</td></tr>`;
+    nb.innerHTML = '<tr><td colspan="7" class="loading">-</td></tr>';
+    return;
+  }
+  const courts = cr.data || [], nation = nr.data || [];
+  const total = courts.reduce((a, c) => a + c.cases, 0);
+  const nLawyers = role ? ((_amRoles.find(r => r.role === role) || {}).lawyers || 0) : null;
+
+  // KPI
+  document.getElementById('amKpiCases').textContent = total.toLocaleString();
+  document.getElementById('amKpiCasesSub').textContent = `${courts.length} 個法院`;
+  document.getElementById('amKpiLawyers').textContent = nLawyers != null ? nLawyers.toLocaleString() : '-';
+  document.getElementById('amKpiLawyersSub').textContent = nLawyers != null ? '近 5 年至少 1 件' : '各職務人數有重複，不加總';
+  const top10 = nation.slice(0, 10).reduce((a, r) => a + r.cases, 0);
+  document.getElementById('amKpiTop10').textContent = amPct(top10, total);
+  document.getElementById('amKpiTop10Sub').textContent = `前 10 名合計 ${top10.toLocaleString()} 件`;
+  // 件數太少的法院占比沒有意義（3 件裡前三名一定 100%），只算 30 件以上的
+  const big = courts.filter(c => c.cases >= 30);
+  const conc = big.filter(c => c.top3_cases * 2 >= c.cases).length;
+  document.getElementById('amKpiConc').textContent = big.length ? `${conc} / ${big.length}` : '-';
+  document.getElementById('amKpiConcSub').textContent = '只算近 5 年 30 件以上的法院';
+
+  // 各法院表
+  cb.innerHTML = courts.map((c, i) => {
+    const top3 = (c.top3 || []).map(t => `${escHtml(t.name)} <span style="color:var(--text-muted);">${t.cases}</span>`).join('、');
+    const share = c.cases ? c.top3_cases / c.cases : 0;
+    const small = c.cases < 30;
+    const shareColor = small ? 'var(--text-muted)' : share >= 0.5 ? 'var(--gold)' : 'inherit';
+    return `<tr style="cursor:pointer;" onclick="amToggleCourt(${i})" title="點開看這個法院的前 20 名">
+      <td style="font-weight:600;"><span id="amCaret_${i}" style="display:inline-block;width:14px;color:var(--text-muted);">▸</span>${escHtml(amShort(c.court_name))}</td>
+      <td style="text-align:right;font-weight:600;">${c.cases.toLocaleString()}</td>
+      <td style="text-align:right;">${c.lawyers.toLocaleString()}</td>
+      <td style="font-size:0.82rem;">${top3}</td>
+      <td style="text-align:right;font-weight:600;color:${shareColor};">${amPct(c.top3_cases, c.cases)}</td>
+      <td style="text-align:right;${small ? 'color:var(--text-muted);' : ''}">${c.lawyers_for_half != null ? c.lawyers_for_half + ' 位' : '-'}</td>
+    </tr>
+    <tr id="amDetail_${i}" style="display:none;"><td colspan="6" style="padding:0 0 10px 18px;background:var(--bg-row);"></td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="loading">這個職務近 5 年沒有資料</td></tr>';
+  window._amCourts = courts;
+
+  // 全國前 20
+  nb.innerHTML = amLawyerRows(nation, total, true) || '<tr><td colspan="7" class="loading">沒有資料</td></tr>';
+}
+
+// 律師列：全國表（withSpread=true）與法院展開表共用
+function amLawyerRows(rows, denom, withSpread) {
+  return (rows || []).map((r, i) => {
+    const nm = escHtml(r.name).replace(/'/g, "\\'");
+    const others = Object.entries(r.roles || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join('、');
+    return `<tr>
+      <td style="color:var(--text-muted);">${i + 1}</td>
+      <td><a href="#" onclick="event.stopPropagation();showLawyerDetail('${nm}','');return false;" style="color:var(--blue);text-decoration:none;font-weight:600;" title="${escHtml(others)}">${escHtml(r.name)}</a>${r.name_ambiguous ? ' <span title="名冊有同名律師，件數可能是兩個人合計" style="color:var(--text-muted);cursor:help;">*</span>' : ''}</td>
+      <td style="font-size:0.8rem;">${r.firm_name ? firmLink(r.firm_name.replace(/(法律事務所|律師事務所|聯合律師事務所|國際法律事務所|聯合法律事務所).*$/, '$1')) : '<span style="color:var(--text-muted);">-</span>'}</td>
+      <td style="text-align:right;font-weight:600;color:var(--gold);">${r.cases.toLocaleString()}</td>
+      <td style="text-align:right;">${amPct(r.cases, denom)}</td>
+      <td style="text-align:right;${r.n_courts === 1 ? 'color:var(--text-muted);' : ''}">${r.n_courts}</td>
+      <td style="text-align:right;color:var(--text-muted);font-size:0.8rem;">${amYm(r.last_ym)}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function amToggleCourt(i) {
+  const row = document.getElementById('amDetail_' + i), caret = document.getElementById('amCaret_' + i);
+  if (!row) return;
+  if (row.style.display !== 'none') { row.style.display = 'none'; caret.textContent = '▸'; return; }
+  row.style.display = ''; caret.textContent = '▾';
+  const cell = row.firstElementChild;
+  if (cell.dataset.loaded) return;
+  const c = (window._amCourts || [])[i];
+  if (!c) return;
+  cell.innerHTML = '<div class="loading" style="padding:10px;">載入中</div>';
+  const seq = _amSeq;
+  const { data, error } = await db.rpc('appoint_market_lawyers', { p_role: _amRole || null, p_court: c.court_name, p_limit: 20 });
+  if (seq !== _amSeq) return;
+  if (error) { cell.innerHTML = `<div style="color:var(--red);font-size:0.8rem;padding:10px;">載入失敗：${escHtml(error.message || '')}</div>`; return; }
+  cell.dataset.loaded = '1';
+  cell.innerHTML = `<table style="margin-top:6px;">
+    <thead><tr>
+      <th style="width:44px;">名次</th><th>律師</th><th>事務所</th>
+      <th style="text-align:right;">在這個法院的件數</th>
+      <th style="text-align:right;" title="該律師在這個法院的件數 ÷ 這個法院的件數">占這個法院</th>
+      <th style="text-align:right;" title="這位律師近 5 年在幾個法院有件數；1＝只在這個法院">跨幾個法院</th>
+      <th style="text-align:right;">最近一件</th>
+    </tr></thead>
+    <tbody>${amLawyerRows(data, c.cases, false)}</tbody>
+  </table>
+  ${c.lawyers > 20 ? `<div style="font-size:0.75rem;color:var(--text-muted);padding:6px 4px;">只列前 20 名；這個法院共有 ${c.lawyers} 位律師有件數。</div>` : ''}`;
+}
+
 async function loadNonlitOnce() {
   if (_nlLoaded) return;
   _nlLoaded = true;

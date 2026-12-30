@@ -298,6 +298,10 @@
     其餘職務原本沒算。兩邊各算各的、不互相扣
   - 回填：`python judgment_stats.py appointfill <起> <迄> [--force] [--no-refresh]`（強制重解、只傳這張月表）；
     雲端 `gh workflow run judgment-appointfill.yml`（預設近 60 月、10 個 shard）。已有列的月份會跳過，改了抽取規則要帶 `--force`
+  - **法院選任市場分頁（mig 320，2026-12-30）**：產業分析＞法院選任市場（`tab-appointmkt`）。選職務 → 每個法院一列
+    （件數、律師人數、前三名、前三名占比、過半只要幾位），點列展開該法院前 20 名；下方全國前 20 名。三支讀取 RPC
+    `appoint_market_roles／_courts(p_role)／_lawyers(p_role,p_court,p_limit)` 直接即時算月表（1.6 萬列，不另建彙總）；
+    只給登入者、SECURITY INVOKER。事務所只在名冊姓名唯一時帶出
   - 光桿「監督人／管理人」只在消債事件算；姓名前綴誤吃（「被告張九」）與假名字（「名冊律師」「公益律師」）的過濾在函式內
 
 ## 所級案件量去重（migration 186，2026-09-01）
