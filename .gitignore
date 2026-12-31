@@ -59,3 +59,6 @@ scripts/jy_judges_monthly.log
 
 # 律師著作每月抓新書的本機 log（本機排程 lawyer-books-monthly）
 scripts/lawyer_books_ncl.log
+
+# 勝敗判讀對照驗證的暫存（含內部案號與判決全文，不可 commit）
+scripts/.outcome_validate/
