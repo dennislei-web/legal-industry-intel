@@ -30,6 +30,7 @@ import io
 import os
 import re
 import sys
+import gzip
 import json
 import time
 import shutil
@@ -739,8 +740,9 @@ def outcome_parser():
     return _outcome_parser or None
 
 
-def extract_outcomes(jfull, cat, dt):
-    """一份裁判 → [(律師名 tuple, side, result)]，result ∈ 勝／一部／敗／None（讀不出）。
+def extract_outcome_sides(jfull, cat, dt):
+    """一份裁判 → [{'lawyers': 律師名 tuple, 'side', 'res', 'level'}]，res ∈ 勝／一部／敗／None（讀不出），
+    level＝判讀程式認的審級（認不出 None）。
     程序裁定、非結果文件、代理團認不出立場的都不回。同一方的多個 block（訴訟代理人＋複代理人、
     結果與身分都相同的共同被告）併成一筆，一份裁判一方只算一次。"""
     cp = outcome_parser()
@@ -772,8 +774,15 @@ def extract_outcomes(jfull, cat, dt):
         else:
             side = next((PARTY_CAMP[r] for r in roles if PARTY_CAMP.get(r) in ('P', 'D')), 'X')
         res = p.get('result') if p.get('result') in ('勝', '一部', '敗') else None
-        merged.setdefault((side, res, roles), set()).update(blk)
-    return [(tuple(sorted(names)), side, res) for (side, res, _roles), names in merged.items()]
+        m = merged.setdefault((side, res, roles), {'names': set(), 'level': p.get('level')})
+        m['names'].update(blk)
+    return [{'lawyers': tuple(sorted(m['names'])), 'side': side, 'res': res, 'level': m['level']}
+            for (side, res, _roles), m in merged.items()]
+
+
+def extract_outcomes(jfull, cat, dt):
+    """extract_outcome_sides() 的精簡版：[(律師名 tuple, side, result)]。"""
+    return [(o['lawyers'], o['side'], o['res']) for o in extract_outcome_sides(jfull, cat, dt)]
 
 
 
@@ -1028,6 +1037,7 @@ def parse(yyyymm):
     # 勝敗（mig 322）：(律師集合, 案類, side, 案由鍵) → [讀到的份數, 勝, 一部, 敗]
     oagg = defaultdict(lambda: [0, 0, 0, 0])
     has_outcome = outcome_parser() is not None
+    oevents = []               # 勝敗明細：一份裁判的一方一列（寫本機 {月}_outcome_events.jsonl.gz，不上傳）
     n_files = 0
     n_no_judge = 0
     t0 = time.time()
@@ -1072,12 +1082,13 @@ def parse(yyyymm):
                 la['cats'][cat] += 1
                 la['causes'][ck] += 1
                 la['doctypes'][dt] += 1
-            if has_outcome and lawyers:
-                for onames, oside, ores in extract_outcomes(jfull, cat, dt):
-                    o = oagg[(onames, cat, oside, ck)]
-                    o[0] += 1
-                    if ores:
-                        o[('勝', '一部', '敗').index(ores) + 1] += 1
+            osides = extract_outcome_sides(jfull, cat, dt) if has_outcome and lawyers else []
+            for os_ in osides:
+                o = oagg[(os_['lawyers'], cat, os_['side'], ck)]
+                o[0] += 1
+                if os_['res']:
+                    o[('勝', '一部', '敗').index(os_['res']) + 1] += 1
+            amt = None
             # ── 協同/對造 pair（不需法官，judge-less 案件也要算）──
             if lawyers:
                 sided = extract_lawyers_sided(jfull)
@@ -1127,6 +1138,16 @@ def parse(yyyymm):
                     pa['n'] += 1
                     pa['cats'][cat] += 1
             judges = extract_judges(jfull)
+            for os_ in osides:
+                opp = {'P': 'D', 'D': 'P'}.get(os_['side'])
+                oevents.append({
+                    'jid': doc.get('JID'), 'jdate': str(doc.get('JDATE') or ''), 'court': court,
+                    'jyear': str(doc.get('JYEAR') or ''), 'jcase': jcase, 'cat': cat, 'ck': ck, 'dt': dt,
+                    'level': os_['level'], 'judges': list(judges), 'side': os_['side'], 'res': os_['res'],
+                    'lawyers': list(os_['lawyers']),
+                    # 對造有沒有律師：同一份裁判另一方也讀到代理團。False 含「對造律師沒被認出立場」的少數情形
+                    'opp_lawyer': any(x['side'] == opp for x in osides) if opp else None,
+                    'n_lawyers_doc': len(lawyers), 'amt': amt})
             # ── 律師×法官 pair（律師來源＝上面同一份 extract_lawyers）──
             for lname in lawyers:
                 for jname in judges:
@@ -1202,6 +1223,13 @@ def parse(yyyymm):
     orows = [{'ym': yyyymm, 'lawyers': list(k[0]), 'cat': k[1], 'side': k[2], 'ck': k[3],
               'n': v[0], 'win': v[1], 'part': v[2], 'lose': v[3]} for k, v in oagg.items()]
     out = {'outcomes': orows} if has_outcome else {}   # 沒載到判讀程式就不放這個 key，upload 不會清掉舊列
+    if has_outcome:
+        # 明細只留本機做研究（法官／法院／對造有無律師等因子）：含個案層資料，不進資料庫
+        ev_path = os.path.join(WORK_DIR, f'{yyyymm}_outcome_events.jsonl.gz')
+        with gzip.open(ev_path + '.tmp', 'wt', encoding='utf-8') as f:
+            for e in oevents:
+                f.write(json.dumps(e, ensure_ascii=False) + '\n')
+        os.replace(ev_path + '.tmp', ev_path)
     with open(out_path, 'w', encoding='utf-8') as f:
         json.dump({**out, 'judges': rows, 'lawyers': lrows, 'prosecutors': prows,
                    'lawyer_appoint': aprows, 'lawyer_appoint_fees': list(apfees.values()),
@@ -1972,6 +2000,31 @@ if __name__ == '__main__':
                     failed.append(ym)
         if failed:
             print(f'最終失敗月份: {failed}')
+            sys.exit(1)
+    elif cmd == 'outcomeevents':
+        # 只產本機勝敗明細 {月}_outcome_events.jsonl.gz（不上傳、不 refresh）；已有明細檔的月份跳過。
+        # outcomefill／月更的 parse() 本來就會順手寫這份檔，這個指令是補「改版前已上傳」的月份用。
+        if outcome_parser() is None:
+            sys.exit(1)
+        failed = []
+        for ym in month_range(sys.argv[2], sys.argv[3]):
+            if os.path.exists(os.path.join(WORK_DIR, f'{ym}_outcome_events.jsonl.gz')) and '--force' not in sys.argv:
+                print(f'{ym}: 明細已存在，跳過')
+                continue
+            try:
+                old_agg = os.path.join(WORK_DIR, f'{ym}_agg.json')
+                if os.path.exists(old_agg):
+                    os.remove(old_agg)
+                print(f'=== {ym} ===')
+                download(ym)
+                parse(ym)
+                os.remove(old_agg)   # 這次沒上傳，別留 agg 讓別的指令誤當成已處理的快取
+                cleanup(ym, purge_rar=True)
+            except Exception as e:
+                print(f'{ym}: 失敗 — {e}')
+                failed.append(ym)
+        if failed:
+            print(f'最終失敗: {failed}')
             sys.exit(1)
     elif cmd == 'outcomefill':
         # 勝敗回填（mig 322）：強制重解（舊 agg 快取沒有 outcomes key），冪等跳過已上傳的月份，

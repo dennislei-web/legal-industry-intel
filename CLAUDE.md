@@ -414,6 +414,12 @@
   （同所共同列名去重，歸戶同 047/189）／`outcome_baseline`（全體基準）→ RPC `firm_outcome_ranking(p_cat, p_min)`
   （實際比例＋同案件組合下的期望比例；預設讀出滿 30 份才列）
 - 回填：`python judgment_stats.py outcomefill <起> <迄>`（`--force` 重跑已上傳月、`--no-refresh` 不刷彙總）
+- **本機明細檔**：`parse()` 另寫 `.judgment_work/{月}_outcome_events.jsonl.gz`（一份裁判的一方一列：
+  jid／裁判日／法院／字別／案類／案由鍵／文書類型／審級／法官／立場／結果／律師／對造有無律師／金額），
+  供研究法官、法院、對造有無律師等因子用。**只留本機、不上傳**（個案層＋法官姓名，不進資料庫）；
+  `cleanup()` 不會刪它。補產舊月份：`python judgment_stats.py outcomeevents <起> <迄>`（不上傳、不 refresh）。
+  解 RAR 要官方 7-Zip（Homebrew 的 sevenzip 沒有 RAR 解碼，會報 Unsupported Method）：Mac 用
+  `SEVENZ_PATH=~/.local/7zip/7zz`（ip7z/7zip release 的 mac 版）
 - **口徑地雷**：只有公開裁判（和解、調解、撤回、不起訴都不在內），一、二審各算一份不串審級。
   2026-12-31 用喆律驗證（`scripts/outcome_validate.py`，FJUD 以律師姓名抓 879 份對內部 `case_outcomes`）：
   逐份一致率 民事 95%／家事 97%／刑事 97%；但喆律以判決、裁定結案的案件只有約 56% 查得到公開裁判，
