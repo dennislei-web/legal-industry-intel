@@ -741,8 +741,9 @@ def outcome_parser():
 
 
 def extract_outcome_sides(jfull, cat, dt):
-    """一份裁判 → [{'lawyers': 律師名 tuple, 'side', 'res', 'level'}]，res ∈ 勝／一部／敗／None（讀不出），
-    level＝判讀程式認的審級（認不出 None）。
+    """一份裁判 → [{'lawyers': 律師名 tuple, 'side', 'res', 'level', 'ratio'}]，res ∈ 勝／一部／敗／None（讀不出），
+    level＝判讀程式認的審級（認不出 None）；ratio＝該方勝的程度 0～1（判讀程式依訴訟費用負擔比例或
+    各項請求准駁算的；勝＝1、敗＝0，一部算不出時 None）。
     程序裁定、非結果文件、代理團認不出立場的都不回。同一方的多個 block（訴訟代理人＋複代理人、
     結果與身分都相同的共同被告）併成一筆，一份裁判一方只算一次。"""
     cp = outcome_parser()
@@ -774,10 +775,20 @@ def extract_outcome_sides(jfull, cat, dt):
         else:
             side = next((PARTY_CAMP[r] for r in roles if PARTY_CAMP.get(r) in ('P', 'D')), 'X')
         res = p.get('result') if p.get('result') in ('勝', '一部', '敗') else None
-        m = merged.setdefault((side, res, roles), {'names': set(), 'level': p.get('level')})
+        m = merged.setdefault((side, res, roles), {'names': set(), 'level': p.get('level'), 'ratio': None})
         m['names'].update(blk)
-    return [{'lawyers': tuple(sorted(m['names'])), 'side': side, 'res': res, 'level': m['level']}
+        if m['ratio'] is None and res and isinstance(p.get('ratio'), (int, float)):
+            m['ratio'] = float(p['ratio'])
+    return [{'lawyers': tuple(sorted(m['names'])), 'side': side, 'res': res, 'level': m['level'],
+             'ratio': m['ratio']}
             for (side, res, _roles), m in merged.items()]
+
+
+def part_bucket(ratio):
+    """一部勝訴的勝敗程度分桶（mig 323）：0＝偏勝（≥2/3）、1＝各半、2＝偏敗（≤1/3）、None＝算不出"""
+    if ratio is None:
+        return None
+    return 0 if ratio >= 2 / 3 else 2 if ratio <= 1 / 3 else 1
 
 
 def extract_outcomes(jfull, cat, dt):
@@ -1035,7 +1046,7 @@ def parse(yyyymm):
     apagg = defaultdict(int)   # (律師,法院,職務) 法院選任職務的裁判數（mig 319）
     apfees = {}                # (jid,律師,職務) → 報酬裁定一筆（mig 321）
     # 勝敗（mig 322）：(律師集合, 案類, side, 案由鍵) → [讀到的份數, 勝, 一部, 敗]
-    oagg = defaultdict(lambda: [0, 0, 0, 0])
+    oagg = defaultdict(lambda: [0, 0, 0, 0, 0, 0, 0])   # n, 勝, 一部, 敗, 一部偏勝, 一部各半, 一部偏敗
     has_outcome = outcome_parser() is not None
     oevents = []               # 勝敗明細：一份裁判的一方一列（寫本機 {月}_outcome_events.jsonl.gz，不上傳）
     n_files = 0
@@ -1088,6 +1099,9 @@ def parse(yyyymm):
                 o[0] += 1
                 if os_['res']:
                     o[('勝', '一部', '敗').index(os_['res']) + 1] += 1
+                    pb = part_bucket(os_['ratio']) if os_['res'] == '一部' else None
+                    if pb is not None:
+                        o[4 + pb] += 1
             amt = None
             # ── 協同/對造 pair（不需法官，judge-less 案件也要算）──
             if lawyers:
@@ -1143,7 +1157,7 @@ def parse(yyyymm):
                 oevents.append({
                     'jid': doc.get('JID'), 'jdate': str(doc.get('JDATE') or ''), 'court': court,
                     'jyear': str(doc.get('JYEAR') or ''), 'jcase': jcase, 'cat': cat, 'ck': ck, 'dt': dt,
-                    'level': os_['level'], 'judges': list(judges), 'side': os_['side'], 'res': os_['res'],
+                    'level': os_['level'], 'judges': list(judges), 'side': os_['side'], 'res': os_['res'], 'ratio': os_['ratio'],
                     'lawyers': list(os_['lawyers']),
                     # 對造有沒有律師：同一份裁判另一方也讀到代理團。False 含「對造律師沒被認出立場」的少數情形
                     'opp_lawyer': any(x['side'] == opp for x in osides) if opp else None,
@@ -1221,7 +1235,8 @@ def parse(yyyymm):
     aprows = [{'name': k[0], 'court_name': k[1], 'yyyymm': yyyymm, 'role': k[2], 'case_count': v}
               for k, v in apagg.items()]
     orows = [{'ym': yyyymm, 'lawyers': list(k[0]), 'cat': k[1], 'side': k[2], 'ck': k[3],
-              'n': v[0], 'win': v[1], 'part': v[2], 'lose': v[3]} for k, v in oagg.items()]
+              'n': v[0], 'win': v[1], 'part': v[2], 'lose': v[3],
+              'part_hi': v[4], 'part_mid': v[5], 'part_lo': v[6]} for k, v in oagg.items()]
     out = {'outcomes': orows} if has_outcome else {}   # 沒載到判讀程式就不放這個 key，upload 不會清掉舊列
     if has_outcome:
         # 明細只留本機做研究（法官／法院／對造有無律師等因子）：含個案層資料，不進資料庫
