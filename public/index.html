@@ -9293,6 +9293,7 @@ async function showFirmDetail(firmName) {
       </div>
       <div style="font-size:0.72rem;color:var(--text-muted);margin:-4px 0 10px;line-height:1.5;">※ 按<strong>現任名冊</strong>回溯：轉入律師帶入其過往案量、已離所者不計；年份切得越早，與「當年實際陣容」落差越大。合計案量為<strong>去重口徑</strong>（同一裁判書多位本所律師共同署名只計 1 件，素材 2021/01 起）；律師個人數字與 Top1/Top3 依賴度仍為名目署名口徑。</div>
       <div id="firmLitBody"></div>
+      <div id="firmLitLaf"></div>
       <div id="firmLitTrend"></div>
       <div id="firmLitMoves"></div>
     </div>
@@ -9422,6 +9423,7 @@ async function showFirmDetail(firmName) {
     renderFirmLitBody('5yr');
     loadFirmLitYears(firmName);
     loadFirmLitMoves(firmName);
+    loadFirmLaf(firmName);
   }
 
   // 概覽：近期人員異動卡（即時讀 moj_lawyer_changes，與 AI 分析文脫鉤避免過時）
@@ -10321,6 +10323,7 @@ async function showLawyerDetail(name, certNumber) {
 
   // 並行撈：MOJ 詳細、官方彙總（含 by_year/cats jsonb）、逐法院月紀錄（畫像圖表用）、配對關係
   let appointStat = null;
+  let lafStat = null;
   let appointFees = [];
   let moj = null, stat = null, pairs = null, yearTrend = null, causeStat = null, clientConc = null, indepDirs = [], govTen = [], govHosts = {}, tipoAg = [], exJud = [], lawyerChanges = [], amountRows = [], feeRows = [], bookRows = [], outcomeRows = [], outcomeBase = null;
   const courtRows = [];
@@ -10343,6 +10346,8 @@ async function showLawyerDetail(name, certNumber) {
       .then(r => { causeStat = r.data; }),
     db.from('lawyer_appoint_stats').select('*').eq('name', name).maybeSingle()
       .then(r => { appointStat = r.data; }),
+    db.from('lawyer_laf_stats').select('*').eq('name', name).maybeSingle()
+      .then(r => { lafStat = r.data; }, () => {}),
     db.from('lawyer_appoint_fees').select('role,amount,kind,incl_cost,yyyymm').eq('name', name).order('yyyymm', { ascending: false }).limit(1000)
       .then(r => { appointFees = r.data || []; }),
     db.from('lawyer_case_amount_stats').select('ym,bucket,cases').eq('name', name)
@@ -10596,6 +10601,7 @@ async function showLawyerDetail(name, certNumber) {
     ${renderClientCard(clientConc, l.name_ambiguous)}
 
     ${renderCauseCard(causeStat, l.name_ambiguous)}
+    ${renderLafCard(lafStat, l.name_ambiguous)}
     ${renderAppointCard(appointStat, l.name_ambiguous, appointFees)}
 
     ${renderLawyerOutcomeCard(outcomeRows, outcomeBase, l.name_ambiguous)}
@@ -10965,6 +10971,46 @@ function renderLawyerFirmHistoryCard(changes) {
         </tr>`).join('')}</tbody>
       </table>
     </div>`;
+}
+
+// 法扶標註（mig 326）：裁判書當事人欄「○○○律師（法扶律師）」的署名件數。律師 modal 一張卡、
+// 事務所 modal 訴訟戰力卡內一段，共用同一段註腳（數字出處：2027-01 用法扶基金會專職律師抽樣）。
+const LAF_NOTE = '※ 這是<b>下限</b>：只算裁判書當事人欄在律師姓名旁標了「法扶律師」「法律扶助」的署名，書記官沒標的抓不到。用只辦法扶案的法扶基金會專職律師抽樣，標註覆蓋率約七成（刑事 78%、民事 74%、家事 60%、行政 27%），<b>最高法院不標</b>。件數是名目署名口徑（一份裁判書多位律師各算一件，分母相同）；素材自 2021 年 1 月起。指定辯護、公設辯護、義務辯護不算法扶。';
+function lafPct(n, d) { return d > 0 ? (n * 100 / d).toFixed(n * 10 < d ? 1 : 0) + '%' : '-'; }
+function lafCatLine(lafCats, cats) {
+  return Object.entries(lafCats || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
+    .map(([c, n]) => `${escHtml(c)} <b>${Number(n).toLocaleString()}</b>${cats && cats[c] ? `／${Number(cats[c]).toLocaleString()}（${lafPct(n, cats[c])}）` : ''}`).join('　');
+}
+function renderLafCard(st, ambiguous) {
+  if (!st || !st.laf_total) return '';
+  const years = Object.entries(st.by_year || {}).sort((a, b) => a[0].localeCompare(b[0])).slice(-6);
+  const yearLine = years.map(([y, n]) => `${y} 年 <b>${n}</b>`).join('　');
+  const catLine = lafCatLine(st.laf_cats_5yr, st.cats_5yr);
+  return `
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">&#129309; 法扶標註 <span style="font-size:0.7rem;color:var(--text-muted);font-weight:400;">裁判書上標為法扶律師的署名${ambiguous ? '，同名合併值 *' : ''}</span></div>
+      <div style="font-size:0.95rem;">近 5 年法扶標註 <b style="color:var(--gold);">${(st.laf_5yr || 0).toLocaleString()}</b> 件${st.cases_5yr ? `（占出庭 ${Number(st.cases_5yr).toLocaleString()} 件的 <b>${lafPct(st.laf_5yr || 0, st.cases_5yr)}</b>）` : ''}</div>
+      ${catLine ? `<div style="font-size:0.82rem;margin-top:8px;">各案類（法扶／全部）：${catLine}</div>` : ''}
+      ${yearLine ? `<div style="font-size:0.82rem;margin-top:6px;">各年法扶件數：${yearLine}</div>` : ''}
+      <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;line-height:1.6;">${LAF_NOTE}${ambiguous ? ' 名冊有同名律師，這裡是同名合併的數字。' : ''}</div>
+    </div>`;
+}
+// 事務所 modal 訴訟戰力卡內的法扶一段（firm_laf_stats；歸戶同事務所版圖，同名律師不計）
+async function loadFirmLaf(firmName) {
+  try {
+    const fk = (firmName.match(/^(.*?事務所)/) || [])[1] || firmName;
+    const { data: st, error } = await db.from('firm_laf_stats').select('*').eq('firm_name', fk).maybeSingle();
+    if (error || !st || firmName !== _currentFirmName) return;
+    const el = document.getElementById('firmLitLaf');
+    if (!el || !st.cases_5yr) return;
+    const catLine = lafCatLine(st.laf_cats_5yr, st.cats_5yr);
+    el.innerHTML = `
+      <div style="margin-top:12px;padding:10px 12px;background:var(--ghost-bg);border:1px solid var(--border);border-radius:8px;font-size:0.82rem;line-height:1.7;">
+        <div>&#129309; 近 5 年法扶標註 <b style="color:var(--gold);">${(st.laf_5yr || 0).toLocaleString()}</b> 件（占名目署名 ${Number(st.cases_5yr).toLocaleString()} 件的 <b>${lafPct(st.laf_5yr || 0, st.cases_5yr)}</b>）<span style="color:var(--text-muted);">｜有法扶標註的律師 ${st.laf_lawyers_n || 0}／${st.lawyers_n || 0} 位</span></div>
+        ${catLine ? `<div>各案類（法扶／全部）：${catLine}</div>` : ''}
+        <div style="font-size:0.72rem;color:var(--text-muted);margin-top:4px;line-height:1.6;">${LAF_NOTE} 同名律師不計；分母是名目署名，<b>不是</b>上面的去重合計；不隨年份切換。</div>
+      </div>`;
+  } catch (e) { /* 表還沒建或讀不到就不顯示 */ }
 }
 
 // 法院選任職務卡（lawyer_appoint_stats，mig 319）：律師不是當代理人，而是被法院選任為特別代理人／
