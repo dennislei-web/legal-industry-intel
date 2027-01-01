@@ -1377,7 +1377,7 @@
       <div id="fmFootOutcome" style="font-size:0.75rem;color:var(--text-muted);margin:-8px 0 16px;line-height:1.6;">
         ※ <strong>勝／一部／敗</strong>欄（mig 322／323）＝公開裁判書主文的自動判讀，<strong>近 24 個資料月</strong>（與案量的近 5 年不同）；「一方一份裁判」算一筆，只計讀得出結果的。<strong>和解、調解、撤回與不公開的裁判都不在內</strong>，所以這不是「勝訴率」。未選案類時為民事＋家事＋行政（刑事的「勝」只有無罪類、「敗」是有罪且須入監類，與民事不可比；要看刑事請選案類）。
         <br>※ 色條由左到右：勝、<span style="color:#8fbf5a;">一部偏勝</span>、一部各半或程度不明、<span style="color:#e08a3c;">一部偏敗</span>、敗。「偏勝／偏敗」＝該方勝的程度達三分之二以上／三分之一以下，依主文的訴訟費用負擔比例或各項請求准駁判定；民事約七成的一部算得出程度、家事約五成，刑事算不出。
-        <br>※ 滑鼠移到色條可看「與同類相比」＝該所比例減去<strong>同案類×立場（原告方／被告方）×案由種類</strong>下全體的比例（百分點）。同一案由種類內案件難易、客戶類型仍差很多，<strong>差距反映的多半是案件組成與選案，不等於律師能力</strong>；份數少時運氣成分也大。這張表依案量排序，不依勝敗排名。
+        <br>※ 滑鼠移到色條可看「與同類相比」＝該所比例減去<strong>同案類×立場（原告方／被告方）×案由種類</strong>下全體的比例（百分點）；每家的基準依其案件組合而不同。同一案由種類內案件難易、客戶類型仍差很多，<strong>差距反映的多半是案件組成與選案，不等於律師能力</strong>；份數少時運氣成分也大。這張表依案量排序，不依勝敗排名。
         <br>※ 勝敗資料只有案類與案由種類兩個維度：選了<strong>法院、年度或子類</strong>時不顯示這一欄；「依業務領域」切法的分類不同，也不顯示。
       </div>
       <div id="fmFootArea" style="display:none;font-size:0.75rem;color:var(--text-muted);margin:8px 0 16px;line-height:1.6;">
@@ -15428,7 +15428,8 @@ async function fmOutcomeFor(names, cat, group) {
       res.forEach(r => (r.data || []).forEach(x => out.set(x.firm_name, {
         d: Number(x.decided), win: Number(x.win), part: Number(x.part), lose: Number(x.lose),
         part_hi: Number(x.part_hi) || 0, part_mid: Number(x.part_mid) || 0, part_lo: Number(x.part_lo) || 0,
-        wd: Number(x.win_diff), ld: Number(x.lose_diff) })));
+        wd: Number(x.win_diff), ld: Number(x.lose_diff),
+        xw: Number(x.exp_win_rate), xl: Number(x.exp_lose_rate) })));
     } else {
       const [base, ...res] = await Promise.all([
         db.from('outcome_baseline').select('cat,side,win,part,lose').eq('cause_group', group),
@@ -15447,7 +15448,7 @@ async function fmOutcomeFor(names, cat, group) {
         e.ew += d * bb[0]; e.el += d * bb[1];
         out.set(x.firm_name, e);
       }));
-      out.forEach(e => { e.wd = (e.win - e.ew) / e.d; e.ld = (e.lose - e.el) / e.d; });
+      out.forEach(e => { e.wd = (e.win - e.ew) / e.d; e.ld = (e.lose - e.el) / e.d; e.xw = e.ew / e.d; e.xl = e.el / e.d; });
     }
   } catch (e) { console.log('fmOutcomeFor error:', e); }
   return out;
@@ -15458,7 +15459,9 @@ function fmOutCell(e) {
   const pc = v => Math.round(v / e.d * 100);
   const ps = outcomePartSeg(e, e.d);
   const tip = `讀出 ${e.d} 份：勝 ${e.win}｜一部 ${e.part}｜敗 ${e.lose}` + (ps.txt ? '\n' + ps.txt : '')
-    + `\n與同類相比：勝 ${pp(e.wd)}、敗 ${pp(e.ld)}（百分點）`;
+    + `\n勝：該所 ${(e.win / e.d * 100).toFixed(1)}%｜同類案件 ${(e.xw * 100).toFixed(1)}%（${pp(e.wd)}）`
+    + `\n敗：該所 ${(e.lose / e.d * 100).toFixed(1)}%｜同類案件 ${(e.xl * 100).toFixed(1)}%（${pp(e.ld)}）`
+    + '\n同類＝全體在同案類×立場×案由種類下的比例，依該所案件組合加權';
   return `<div title="${escHtml(tip)}"><div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:rgba(128,128,128,0.16);">
       <span style="width:${e.win / e.d * 100}%;background:var(--green);"></span>${ps.seg}<span style="width:${e.lose / e.d * 100}%;background:var(--red);"></span></div>
     <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;white-space:nowrap;">${e.d.toLocaleString()} 份｜${pc(e.win)}／${pc(e.part)}／${pc(e.lose)}%</div></div>`;
