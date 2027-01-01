@@ -10396,7 +10396,7 @@ async function showLawyerDetail(name, certNumber) {
   // 並行撈：MOJ 詳細、官方彙總（含 by_year/cats jsonb）、逐法院月紀錄（畫像圖表用）、配對關係
   let appointStat = null;
   let appointFees = [];
-  let moj = null, stat = null, pairs = null, yearTrend = null, causeStat = null, clientConc = null, indepDirs = [], govTen = [], govHosts = {}, tipoAg = [], exJud = [], lawyerChanges = [], amountRows = [], feeRows = [], bookRows = [];
+  let moj = null, stat = null, pairs = null, yearTrend = null, causeStat = null, clientConc = null, indepDirs = [], govTen = [], govHosts = {}, tipoAg = [], exJud = [], lawyerChanges = [], amountRows = [], feeRows = [], bookRows = [], outcomeRows = [], outcomeBase = null;
   const courtRows = [];
   const tasks = [
     db.from('lawyer_judgment_stats').select('*').eq('name', name).maybeSingle()
@@ -10421,6 +10421,9 @@ async function showLawyerDetail(name, certNumber) {
       .then(r => { appointFees = r.data || []; }),
     db.from('lawyer_case_amount_stats').select('ym,bucket,cases').eq('name', name)
       .then(r => { amountRows = r.data || []; }),
+    db.from('lawyer_outcome_stats').select('cat,side,n,win,part,lose').eq('name', name)
+      .then(r => { outcomeRows = r.data || []; }),
+    ensureOutcomeBase().then(b => { outcomeBase = b; }),
     db.from('lawyer_case_fee_stats').select('ym,cases_200plus,appeal2_cases,appeal3_cases').eq('name', name)
       .then(r => { feeRows = r.data || []; }),
     db.rpc('lawyer_pair_summary', { p_name: name, p_limit: 12 })
@@ -10669,6 +10672,7 @@ async function showLawyerDetail(name, certNumber) {
     ${renderCauseCard(causeStat, l.name_ambiguous)}
     ${renderAppointCard(appointStat, l.name_ambiguous, appointFees)}
 
+    ${renderLawyerOutcomeCard(outcomeRows, outcomeBase, l.name_ambiguous)}
     ${renderCaseAmountCard(amountRows, feeRows, l.name_ambiguous)}
 
     ${renderPairCard(pairs)}
@@ -11202,6 +11206,67 @@ function renderDisciplineCell(raw) {
 const AMT_BUCKET_ORDER = ['1-10萬', '10-50萬', '50-100萬', '100-500萬', '500-1000萬', '1000萬+'];
 const AMT_BUCKET_COLORS = ['rgba(79,142,247,0.45)', 'rgba(79,142,247,0.6)', 'rgba(69,183,209,0.7)',
   'rgba(76,175,130,0.75)', 'rgba(201,168,76,0.8)', 'rgba(224,146,60,0.85)'];
+
+// 律師公開裁判勝敗卡（mig 322 lawyer_outcome_stats；近 24 個資料月，依姓名、含掛名）
+// 對照＝outcome_baseline 同案類×立場的全體比例（律師層沒有案由維度，只能粗比）；不做排名
+let _outcomeBaseP = null;
+function ensureOutcomeBase() {
+  if (!_outcomeBaseP) {
+    _outcomeBaseP = db.from('outcome_baseline').select('cat,side,win,part,lose,from_ym,to_ym').range(0, 1999)
+      .then(r => {
+        if (r.error) return null;
+        const by = {}; let from = null, to = null;
+        for (const x of r.data || []) {
+          const k = x.cat + '|' + x.side, a = by[k] = by[k] || [0, 0, 0];
+          a[0] += x.win; a[1] += x.part; a[2] += x.lose;
+          from = x.from_ym || from; to = x.to_ym || to;
+        }
+        return { by, from, to };
+      }, () => null);
+  }
+  return _outcomeBaseP;
+}
+function renderLawyerOutcomeCard(rows, base, ambiguous) {
+  const CATS = ['民事', '家事', '行政', '刑事'];
+  const SIDE = { P: '原告方', D: '被告方' };
+  const list = (rows || []).filter(r => SIDE[r.side] && (r.win + r.part + r.lose) > 0)
+    .sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || (a.side < b.side ? 1 : -1));
+  const total = list.reduce((t, r) => t + r.win + r.part + r.lose, 0);
+  if (!total) return '';
+  const bar = (w, p, l, h) => `<span style="flex:1;min-width:80px;display:flex;height:${h}px;border-radius:4px;overflow:hidden;background:var(--border);">
+      <span style="width:${w}%;background:var(--green);"></span><span style="width:${p}%;background:var(--gold);"></span><span style="width:${l}%;background:var(--red);"></span></span>`;
+  const pc = (a, d) => Math.round(a / d * 100);
+  const body = list.map(r => {
+    const d = r.win + r.part + r.lose;
+    const b = base && base.by[r.cat + '|' + r.side], bd = b ? b[0] + b[1] + b[2] : 0;
+    const label = r.cat === '刑事' ? (r.side === 'D' ? '刑事｜辯護' : '刑事｜告訴代理') : `${r.cat}｜${SIDE[r.side]}`;
+    return `<div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:0.85rem;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="width:104px;flex-shrink:0;">${label}</span>${bar(r.win / d * 100, r.part / d * 100, r.lose / d * 100, 8)}
+        <span style="width:150px;text-align:right;flex-shrink:0;color:var(--text-muted);">${d.toLocaleString()} 份｜${pc(r.win, d)}／${pc(r.part, d)}／${pc(r.lose, d)}%</span>
+      </div>
+      ${bd ? `<div style="display:flex;align-items:center;gap:8px;margin-top:2px;opacity:0.55;font-size:0.72rem;">
+        <span style="width:104px;flex-shrink:0;color:var(--text-muted);">全體同立場</span>${bar(b[0] / bd * 100, b[1] / bd * 100, b[2] / bd * 100, 4)}
+        <span style="width:150px;text-align:right;flex-shrink:0;color:var(--text-muted);">${pc(b[0], bd)}／${pc(b[1], bd)}／${pc(b[2], bd)}%</span>
+      </div>` : ''}
+    </div>`;
+  }).join('');
+  const fmtYm = s => s ? `${s.slice(0, 4)}/${s.slice(4)}` : '';
+  return `
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">&#9878;&#65039; 公開裁判勝敗 <span style="font-size:0.7rem;color:var(--text-muted);font-weight:400;">裁判書主文自動判讀${base && base.from ? `，${fmtYm(base.from)}~${fmtYm(base.to)}` : '，近 24 個資料月'}${ambiguous ? '，同名合併值 *' : ''}</span></div>
+      <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:6px;">
+        讀出結果 <b style="color:var(--text);">${total.toLocaleString()}</b> 份｜
+        <span style="color:var(--green);">■</span> 勝　<span style="color:var(--gold);">■</span> 一部　<span style="color:var(--red);">■</span> 敗（數字依序為勝／一部／敗）
+      </div>
+      ${body}
+      <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;line-height:1.6;">
+        只計<b>公開裁判</b>中讀得出結果的（一方一份裁判算一筆）；和解、調解、撤回與不公開的裁判都不在內，<b>不是勝訴率</b>。
+        依姓名歸戶、<b>含掛名</b>（共同列名的每位律師都各算一筆）。刑事辯護的「勝」只有無罪類、「敗」是有罪且須入監類。
+        「全體同立場」未按案由調整——案件類型與客戶組成不同，比例本來就會不同，份數少時運氣成分也大，<b>不宜據此比較律師能力</b>。
+      </div>
+    </div>`;
+}
 
 function renderCaseAmountCard(amountRows, feeRows, ambiguous) {
   if (!amountRows || !amountRows.length) return '';
