@@ -428,6 +428,10 @@
 - `outcome_validate.py` 的 FJUD 查詢筆數要讀結果頁「查詢結果 N」——0 筆時清單頁不是空的，
   頁面上固定的「500 筆」說明會被誤讀成筆數
 
+- **前端**：事務所總覽「公開裁判勝敗」卡（`loadFoOutcome`／`renderFoOutcome`，讀 `firm_outcome_ranking`）：
+  案類／份數門檻／排序三個下拉，**預設依份數排、不依勝率排名**；「vs 同類」＝與同案類×立場×案由種類
+  全體比例的差。差距多半反映案件組成與選案而非能力（頁尾已標注），律師個人不做排名。
+
 ## 訴訟客戶集中度（migration 071）
 
 - `scripts/client_concentration.py` → `lawyer_client_concentration` 表（律師 modal「訴訟客戶集中度」卡）
