@@ -399,6 +399,39 @@
   groupfill 冪等改看新表（重跑會重灌兩表）；workflow refresh 步驟改動態月份範圍
   （原寫死 (2025,4) 曾漏刷 202505+）＋雙 RPC 逐月刷
 
+## 公開裁判書勝敗（migration 322）
+
+- 判讀＝喆律內部儀表板的 `case_outcome_parse.py`（lawyer-dashboard repo）。`judgment_stats.py` 的
+  `extract_outcomes()` 把每個律師 block（一方當事人的代理團）輪流換成〔本所律師〕記號各跑一次，
+  從那一方的角度讀主文 → 勝／一部／敗。找判讀程式的順序：`OUTCOME_PARSER_DIR` → `scripts/`；
+  載不到時月更照常跑、只是不產勝敗列（agg.json 不放 `outcomes` key，upload 不會清舊列）
+- **`scripts/case_outcome_parse.py` 是從 lawyer-dashboard 原樣複製的**（2026-12-31 雷皓明同意公開；
+  當時 lawyer-dashboard commit 2242278、PARSER_VERSION 1.3；純標準函式庫、不含當事人資料）。
+  **不要在這邊改它**——規則的單一真實源在 lawyer-dashboard，那邊改版後整檔覆蓋過來，
+  再 `outcomefill --force` 重跑受影響的月份
+- 素材表 `outcome_group_month_stats`（月×律師集合×案類×side×案由鍵 ck）→ `refresh_outcome_stats()`
+  （掛在 REFRESH_CHAIN，近 24 個月）→ `lawyer_outcome_stats`（含掛名）／`firm_outcome_stats`
+  （同所共同列名去重，歸戶同 047/189）／`outcome_baseline`（全體基準）→ RPC `firm_outcome_ranking(p_cat, p_min)`
+  （實際比例＋同案件組合下的期望比例；預設讀出滿 30 份才列）
+- 回填：`python judgment_stats.py outcomefill <起> <迄>`（`--force` 重跑已上傳月、`--no-refresh` 不刷彙總）
+- **本機明細檔**：`parse()` 另寫 `.judgment_work/{月}_outcome_events.jsonl.gz`（一份裁判的一方一列：
+  jid／裁判日／法院／字別／案類／案由鍵／文書類型／審級／法官／立場／結果／律師／對造有無律師／金額），
+  供研究法官、法院、對造有無律師等因子用。**只留本機、不上傳**（個案層＋法官姓名，不進資料庫）；
+  `cleanup()` 不會刪它。補產舊月份：`python judgment_stats.py outcomeevents <起> <迄>`（不上傳、不 refresh）。
+  解 RAR 要官方 7-Zip（Homebrew 的 sevenzip 沒有 RAR 解碼，會報 Unsupported Method）：Mac 用
+  `SEVENZ_PATH=~/.local/7zip/7zz`（ip7z/7zip release 的 mac 版）
+- **口徑地雷**：只有公開裁判（和解、調解、撤回、不起訴都不在內），一、二審各算一份不串審級。
+  2026-12-31 用喆律驗證（`scripts/outcome_validate.py`，FJUD 以律師姓名抓 879 份對內部 `case_outcomes`）：
+  逐份一致率 民事 95%／家事 97%／刑事 97%；但喆律以判決、裁定結案的案件只有約 56% 查得到公開裁判，
+  查不到的敗訴比例明顯較低（民事 8% 對 25%）→ **會高估敗訴，不要叫「勝訴率」、不要和內部儀表板並排**
+- 律師個人層級主持律師掛名失真大（喆律 10 個月 879 份裡過半有主持律師列名），只當參考、不排名
+- `outcome_validate.py` 的 FJUD 查詢筆數要讀結果頁「查詢結果 N」——0 筆時清單頁不是空的，
+  頁面上固定的「500 筆」說明會被誤讀成筆數
+
+- **前端**：事務所總覽「公開裁判勝敗」卡（`loadFoOutcome`／`renderFoOutcome`，讀 `firm_outcome_ranking`）：
+  案類／份數門檻／排序三個下拉，**預設依份數排、不依勝率排名**；「vs 同類」＝與同案類×立場×案由種類
+  全體比例的差。差距多半反映案件組成與選案而非能力（頁尾已標注），律師個人不做排名。
+
 ## 訴訟客戶集中度（migration 071）
 
 - `scripts/client_concentration.py` → `lawyer_client_concentration` 表（律師 modal「訴訟客戶集中度」卡）

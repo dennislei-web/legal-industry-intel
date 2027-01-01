@@ -1381,6 +1381,44 @@
         <br>※ 裁判書只看得到訴訟：公司商務、智慧財產、金融證券、稅務的顧問、申請、交易類工作不會出現在這裡。
         <span id="fmFootSite" style="display:none;"><br>※「官網」欄是規則從官網標題、選單、小標判定的主打領域，綜合所常一次抓到多個。點所名可看該所的「官網對照」。這一欄與「官網對照」只有管理員看得到。</span>
       </div>
+      <!-- 公開裁判勝敗（mig 322 firm_outcome_ranking；預設按份數排，不按勝率排名） -->
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">&#9878;&#65039; 公開裁判勝敗 — 各所的勝／一部／敗與同類案件比較</div>
+        <div class="search-bar">
+          <select id="foOutCat" onchange="loadFoOutcome()">
+            <option value="">民事＋家事＋行政</option>
+            <option value="民事">民事</option>
+            <option value="家事">家事</option>
+            <option value="行政">行政</option>
+            <option value="刑事">刑事（辯護）</option>
+          </select>
+          <select id="foOutMin" onchange="loadFoOutcome()" title="讀出結果的裁判份數低於門檻的事務所不列入">
+            <option value="30">至少 30 份</option>
+            <option value="50">至少 50 份</option>
+            <option value="100" selected>至少 100 份</option>
+            <option value="300">至少 300 份</option>
+          </select>
+          <select id="foOutSort" onchange="renderFoOutcome()">
+            <option value="decided">依份數</option>
+            <option value="win_diff">依「勝」高於同類案件的幅度</option>
+            <option value="lose_diff">依「敗」低於同類案件的幅度</option>
+          </select>
+        </div>
+        <div style="font-size:0.72rem;color:var(--text-muted);margin:10px 0 8px;" id="foOutNote">載入中…</div>
+        <div class="table-wrap" style="max-height:640px;overflow-y:auto;">
+          <table>
+            <thead><tr><th>#</th><th>事務所</th><th style="text-align:right;">讀出份數</th><th style="min-width:180px;">勝／一部／敗</th>
+              <th style="text-align:right;" title="該所「勝」的比例 − 同案類×立場×案由種類下全體的比例">勝 vs 同類</th>
+              <th style="text-align:right;" title="該所「敗」的比例 − 同案類×立場×案由種類下全體的比例（負值＝敗得比同類案件少）">敗 vs 同類</th></tr></thead>
+            <tbody id="foOutBody"><tr><td colspan="6" class="loading">載入中</td></tr></tbody>
+          </table>
+        </div>
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-top:8px;line-height:1.6;">
+          ※ 來源＝公開裁判書主文的自動判讀（近 24 個資料月）；「一方一份裁判」算一筆，只計讀得出結果的。<strong>和解、調解、撤回與不公開的裁判都不在內</strong>，所以這不是「勝訴率」。
+          <br>※「vs 同類」＝該所比例減去<strong>同案類×立場（原告方／被告方）×案由種類</strong>下全體的比例，單位為百分點。同一案由種類內案件難易、客戶類型仍差很多（例如大量承辦同質債權案件的所「勝」會特別高），<strong>差距反映的多半是案件組成與選案，不等於律師能力</strong>；份數少時運氣成分也大。
+          <br>※ 刑事的「勝」只有無罪類、「敗」是有罪且須入監類，與民事不可比，故不併入預設。事務所依現任名冊、姓名唯一者歸戶（同名不計），分所併回本所。
+        </div>
+      </div>
       <div class="grid-2">
         <div class="card">
           <div class="card-title">&#174;&#65039; 商標/專利代理 TOP 10 事務所</div>
@@ -6507,6 +6545,56 @@ async function loadLwGov() {
   } catch (e) { if (seq === _lwGovSeq) box.innerHTML = rankFailMsg(e); }
 }
 
+// ---- 公開裁判勝敗排行（mig 322 firm_outcome_ranking）----
+let _foOutRows = [], _foOutSeq = 0;
+async function loadFoOutcome() {
+  const body = document.getElementById('foOutBody'), note = document.getElementById('foOutNote');
+  const cat = document.getElementById('foOutCat').value || null;
+  const min = Number(document.getElementById('foOutMin').value) || 100;
+  const seq = ++_foOutSeq;
+  body.innerHTML = '<tr><td colspan="6" class="loading">載入中</td></tr>';
+  try {
+    const [{ data, error }, { data: base }] = await Promise.all([
+      db.rpc('firm_outcome_ranking', { p_cat: cat, p_min: min }).range(0, 1999),
+      db.from('outcome_baseline').select('from_ym,to_ym').limit(1),
+    ]);
+    if (seq !== _foOutSeq) return;
+    if (error) throw error;
+    _foOutRows = data || [];
+    const b = base && base[0];
+    const ymTxt = ym => ym ? ym.slice(0, 4) + '/' + ym.slice(4) : '';
+    note.textContent = `${_foOutRows.length.toLocaleString()} 家事務所達門檻` + (b ? `｜資料月 ${ymTxt(b.from_ym)}～${ymTxt(b.to_ym)}` : '');
+    renderFoOutcome();
+  } catch (e) {
+    if (seq !== _foOutSeq) return;
+    note.textContent = '';
+    body.innerHTML = `<tr><td colspan="6" style="color:var(--text-muted);">尚未啟用或載入失敗：${escHtml(e.message || '')}</td></tr>`;
+  }
+}
+function renderFoOutcome() {
+  const body = document.getElementById('foOutBody');
+  const key = document.getElementById('foOutSort').value;
+  const rows = _foOutRows.slice().sort((x, y) =>
+    key === 'win_diff' ? Number(y.win_diff) - Number(x.win_diff)
+    : key === 'lose_diff' ? Number(x.lose_diff) - Number(y.lose_diff)
+    : Number(y.decided) - Number(x.decided)).slice(0, 200);
+  if (!rows.length) { body.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">無資料</td></tr>'; return; }
+  const pp = v => { const n = Number(v) * 100; return (n > 0 ? '+' : '') + n.toFixed(1); };
+  body.innerHTML = rows.map((r, i) => {
+    const d = Number(r.decided), w = r.win / d * 100, p = r.part / d * 100, l = r.lose / d * 100;
+    const me = r.firm_name === FM_ZHELU_NAME;
+    const wd = Number(r.win_diff), ld = Number(r.lose_diff);
+    return `<tr${me ? ' style="background:rgba(46,160,67,0.12);"' : ''}>
+      <td>${i + 1}</td><td>${firmLink(r.firm_name)}</td>
+      <td style="text-align:right;">${d.toLocaleString()}</td>
+      <td><div style="display:flex;height:8px;border-radius:4px;overflow:hidden;" title="勝 ${r.win}｜一部 ${r.part}｜敗 ${r.lose}">
+          <div style="width:${w}%;background:var(--green);"></div><div style="width:${p}%;background:var(--gold);"></div><div style="width:${l}%;background:var(--red);"></div></div>
+        <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;">${w.toFixed(0)}%／${p.toFixed(0)}%／${l.toFixed(0)}%</div></td>
+      <td style="text-align:right;color:${wd > 0 ? 'var(--green)' : 'var(--text-muted)'};">${pp(wd)}</td>
+      <td style="text-align:right;color:${ld < 0 ? 'var(--green)' : 'var(--text-muted)'};">${pp(ld)}</td></tr>`;
+  }).join('');
+}
+
 // ---- 事務所總覽 ----
 let _foLoaded = false;
 function loadFirmOverviewOnce() {
@@ -6526,6 +6614,7 @@ function loadFirmOverviewOnce() {
   loadFoIndep();
   loadFoGov();
   wireGovSortTabs('foGovTabs', loadFoGov);
+  loadFoOutcome();     // 公開裁判勝敗排行（mig 322）
 }
 
 // 人才流動快照（firm_flow_ranking RPC 前 5；完整版在異動追蹤）
@@ -10307,7 +10396,7 @@ async function showLawyerDetail(name, certNumber) {
   // 並行撈：MOJ 詳細、官方彙總（含 by_year/cats jsonb）、逐法院月紀錄（畫像圖表用）、配對關係
   let appointStat = null;
   let appointFees = [];
-  let moj = null, stat = null, pairs = null, yearTrend = null, causeStat = null, clientConc = null, indepDirs = [], govTen = [], govHosts = {}, tipoAg = [], exJud = [], lawyerChanges = [], amountRows = [], feeRows = [], bookRows = [];
+  let moj = null, stat = null, pairs = null, yearTrend = null, causeStat = null, clientConc = null, indepDirs = [], govTen = [], govHosts = {}, tipoAg = [], exJud = [], lawyerChanges = [], amountRows = [], feeRows = [], bookRows = [], outcomeRows = [], outcomeBase = null;
   const courtRows = [];
   const tasks = [
     db.from('lawyer_judgment_stats').select('*').eq('name', name).maybeSingle()
@@ -10332,6 +10421,9 @@ async function showLawyerDetail(name, certNumber) {
       .then(r => { appointFees = r.data || []; }),
     db.from('lawyer_case_amount_stats').select('ym,bucket,cases').eq('name', name)
       .then(r => { amountRows = r.data || []; }),
+    db.from('lawyer_outcome_stats').select('cat,side,n,win,part,lose').eq('name', name)
+      .then(r => { outcomeRows = r.data || []; }),
+    ensureOutcomeBase().then(b => { outcomeBase = b; }),
     db.from('lawyer_case_fee_stats').select('ym,cases_200plus,appeal2_cases,appeal3_cases').eq('name', name)
       .then(r => { feeRows = r.data || []; }),
     db.rpc('lawyer_pair_summary', { p_name: name, p_limit: 12 })
@@ -10580,6 +10672,7 @@ async function showLawyerDetail(name, certNumber) {
     ${renderCauseCard(causeStat, l.name_ambiguous)}
     ${renderAppointCard(appointStat, l.name_ambiguous, appointFees)}
 
+    ${renderLawyerOutcomeCard(outcomeRows, outcomeBase, l.name_ambiguous)}
     ${renderCaseAmountCard(amountRows, feeRows, l.name_ambiguous)}
 
     ${renderPairCard(pairs)}
@@ -11113,6 +11206,67 @@ function renderDisciplineCell(raw) {
 const AMT_BUCKET_ORDER = ['1-10萬', '10-50萬', '50-100萬', '100-500萬', '500-1000萬', '1000萬+'];
 const AMT_BUCKET_COLORS = ['rgba(79,142,247,0.45)', 'rgba(79,142,247,0.6)', 'rgba(69,183,209,0.7)',
   'rgba(76,175,130,0.75)', 'rgba(201,168,76,0.8)', 'rgba(224,146,60,0.85)'];
+
+// 律師公開裁判勝敗卡（mig 322 lawyer_outcome_stats；近 24 個資料月，依姓名、含掛名）
+// 對照＝outcome_baseline 同案類×立場的全體比例（律師層沒有案由維度，只能粗比）；不做排名
+let _outcomeBaseP = null;
+function ensureOutcomeBase() {
+  if (!_outcomeBaseP) {
+    _outcomeBaseP = db.from('outcome_baseline').select('cat,side,win,part,lose,from_ym,to_ym').range(0, 1999)
+      .then(r => {
+        if (r.error) return null;
+        const by = {}; let from = null, to = null;
+        for (const x of r.data || []) {
+          const k = x.cat + '|' + x.side, a = by[k] = by[k] || [0, 0, 0];
+          a[0] += x.win; a[1] += x.part; a[2] += x.lose;
+          from = x.from_ym || from; to = x.to_ym || to;
+        }
+        return { by, from, to };
+      }, () => null);
+  }
+  return _outcomeBaseP;
+}
+function renderLawyerOutcomeCard(rows, base, ambiguous) {
+  const CATS = ['民事', '家事', '行政', '刑事'];
+  const SIDE = { P: '原告方', D: '被告方' };
+  const list = (rows || []).filter(r => SIDE[r.side] && (r.win + r.part + r.lose) > 0)
+    .sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || (a.side < b.side ? 1 : -1));
+  const total = list.reduce((t, r) => t + r.win + r.part + r.lose, 0);
+  if (!total) return '';
+  const bar = (w, p, l, h) => `<span style="flex:1;min-width:80px;display:flex;height:${h}px;border-radius:4px;overflow:hidden;background:var(--border);">
+      <span style="width:${w}%;background:var(--green);"></span><span style="width:${p}%;background:var(--gold);"></span><span style="width:${l}%;background:var(--red);"></span></span>`;
+  const pc = (a, d) => Math.round(a / d * 100);
+  const body = list.map(r => {
+    const d = r.win + r.part + r.lose;
+    const b = base && base.by[r.cat + '|' + r.side], bd = b ? b[0] + b[1] + b[2] : 0;
+    const label = r.cat === '刑事' ? (r.side === 'D' ? '刑事｜辯護' : '刑事｜告訴代理') : `${r.cat}｜${SIDE[r.side]}`;
+    return `<div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:0.85rem;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="width:104px;flex-shrink:0;">${label}</span>${bar(r.win / d * 100, r.part / d * 100, r.lose / d * 100, 8)}
+        <span style="width:150px;text-align:right;flex-shrink:0;color:var(--text-muted);">${d.toLocaleString()} 份｜${pc(r.win, d)}／${pc(r.part, d)}／${pc(r.lose, d)}%</span>
+      </div>
+      ${bd ? `<div style="display:flex;align-items:center;gap:8px;margin-top:2px;opacity:0.55;font-size:0.72rem;">
+        <span style="width:104px;flex-shrink:0;color:var(--text-muted);">全體同立場</span>${bar(b[0] / bd * 100, b[1] / bd * 100, b[2] / bd * 100, 4)}
+        <span style="width:150px;text-align:right;flex-shrink:0;color:var(--text-muted);">${pc(b[0], bd)}／${pc(b[1], bd)}／${pc(b[2], bd)}%</span>
+      </div>` : ''}
+    </div>`;
+  }).join('');
+  const fmtYm = s => s ? `${s.slice(0, 4)}/${s.slice(4)}` : '';
+  return `
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">&#9878;&#65039; 公開裁判勝敗 <span style="font-size:0.7rem;color:var(--text-muted);font-weight:400;">裁判書主文自動判讀${base && base.from ? `，${fmtYm(base.from)}~${fmtYm(base.to)}` : '，近 24 個資料月'}${ambiguous ? '，同名合併值 *' : ''}</span></div>
+      <div style="font-size:0.78rem;color:var(--text-muted);margin-bottom:6px;">
+        讀出結果 <b style="color:var(--text);">${total.toLocaleString()}</b> 份｜
+        <span style="color:var(--green);">■</span> 勝　<span style="color:var(--gold);">■</span> 一部　<span style="color:var(--red);">■</span> 敗（數字依序為勝／一部／敗）
+      </div>
+      ${body}
+      <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;line-height:1.6;">
+        只計<b>公開裁判</b>中讀得出結果的（一方一份裁判算一筆）；和解、調解、撤回與不公開的裁判都不在內，<b>不是勝訴率</b>。
+        依姓名歸戶、<b>含掛名</b>（共同列名的每位律師都各算一筆）。刑事辯護的「勝」只有無罪類、「敗」是有罪且須入監類。
+        「全體同立場」未按案由調整——案件類型與客戶組成不同，比例本來就會不同，份數少時運氣成分也大，<b>不宜據此比較律師能力</b>。
+      </div>
+    </div>`;
+}
 
 function renderCaseAmountCard(amountRows, feeRows, ambiguous) {
   if (!amountRows || !amountRows.length) return '';
