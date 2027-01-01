@@ -1415,7 +1415,7 @@
         </div>
         <div style="font-size:0.75rem;color:var(--text-muted);margin-top:8px;line-height:1.6;">
           ※ 來源＝公開裁判書主文的自動判讀（近 24 個資料月）；「一方一份裁判」算一筆，只計讀得出結果的。<strong>和解、調解、撤回與不公開的裁判都不在內</strong>，所以這不是「勝訴率」。
-          <br>※「vs 同類」＝該所比例減去<strong>同案類×立場（原告方／被告方）×案由種類</strong>下全體的比例，單位為百分點。同一案由種類內案件難易、客戶類型仍差很多（例如大量承辦同質債權案件的所「勝」會特別高），<strong>差距反映的多半是案件組成與選案，不等於律師能力</strong>；份數少時運氣成分也大。
+          <br>※「vs 同類」＝該所比例減去<strong>同案類×立場（原告方／被告方）×案由種類</strong>下全體的比例，單位為百分點；每家的基準依其案件組合而不同，滑鼠移到數字上可看該所比例與同類基準。同一案由種類內案件難易、客戶類型仍差很多（例如大量承辦同質債權案件的所「勝」會特別高），<strong>差距反映的多半是案件組成與選案，不等於律師能力</strong>；份數少時運氣成分也大。
           <br>※ 刑事的「勝」只有無罪類、「敗」是有罪且須入監類，與民事不可比，故不併入預設。事務所依現任名冊、姓名唯一者歸戶（同名不計），分所併回本所。
         </div>
       </div>
@@ -6580,6 +6580,9 @@ function renderFoOutcome() {
     : Number(y.decided) - Number(x.decided)).slice(0, 200);
   if (!rows.length) { body.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">無資料</td></tr>'; return; }
   const pp = v => { const n = Number(v) * 100; return (n > 0 ? '+' : '') + n.toFixed(1); };
+  // 差值格的滑鼠提示：該所比例｜同樣案件組合下全體的比例（exp_*＝差值的基準，每家不同）
+  const tip = (lab, act, exp) => exp == null ? '' :
+    ` title="該所「${lab}」${act.toFixed(1)}%｜同類案件 ${(Number(exp) * 100).toFixed(1)}%（全體在同案類×立場×案由種類下的比例，依該所案件組合加權）"`;
   body.innerHTML = rows.map((r, i) => {
     const d = Number(r.decided), w = r.win / d * 100, p = r.part / d * 100, l = r.lose / d * 100;
     const me = r.firm_name === FM_ZHELU_NAME;
@@ -6590,8 +6593,8 @@ function renderFoOutcome() {
       <td><div style="display:flex;height:8px;border-radius:4px;overflow:hidden;" title="勝 ${r.win}｜一部 ${r.part}｜敗 ${r.lose}">
           <div style="width:${w}%;background:var(--green);"></div><div style="width:${p}%;background:var(--gold);"></div><div style="width:${l}%;background:var(--red);"></div></div>
         <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;">${w.toFixed(0)}%／${p.toFixed(0)}%／${l.toFixed(0)}%</div></td>
-      <td style="text-align:right;color:${wd > 0 ? 'var(--green)' : 'var(--text-muted)'};">${pp(wd)}</td>
-      <td style="text-align:right;color:${ld < 0 ? 'var(--green)' : 'var(--text-muted)'};">${pp(ld)}</td></tr>`;
+      <td style="text-align:right;color:${wd > 0 ? 'var(--green)' : 'var(--text-muted)'};"${tip('勝', w, r.exp_win_rate)}>${pp(wd)}</td>
+      <td style="text-align:right;color:${ld < 0 ? 'var(--green)' : 'var(--text-muted)'};"${tip('敗', l, r.exp_lose_rate)}>${pp(ld)}</td></tr>`;
   }).join('');
 }
 
