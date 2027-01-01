@@ -11002,7 +11002,7 @@ async function loadFirmLaf(firmName) {
     const { data: st, error } = await db.from('firm_laf_stats').select('*').eq('firm_name', fk).maybeSingle();
     if (error || !st || firmName !== _currentFirmName) return;
     const el = document.getElementById('firmLitLaf');
-    if (!el || !st.cases_5yr) return;
+    if (!el || !st.cases_5yr || !st.laf_5yr) return;   // 0 件不畫：分不出「真的沒有」和「還沒回填」
     const catLine = lafCatLine(st.laf_cats_5yr, st.cats_5yr);
     el.innerHTML = `
       <div style="margin-top:12px;padding:10px 12px;background:var(--ghost-bg);border:1px solid var(--border);border-radius:8px;font-size:0.82rem;line-height:1.7;">
