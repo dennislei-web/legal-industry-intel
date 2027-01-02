@@ -1,0 +1,88 @@
+name: 律師名單重傳（namefill）
+
+# 律師姓名抽取規則改版後，把「內容跟著律師名單走」的月表重傳（模式同 judgment-laffill.yml）。
+# 2027-01：收進姓名和「律師」之間夾了法扶字樣的署名（李三法扶律師、何四（法扶律師）…），每月約多 0.5%～1% 署名。
+# 只傳 lawyer_month_stats／配對三表（限近 60 月視窗內）／lawyer_pair_month_stats／lawyer_amount_month_stats／
+# lawyer_laf_month_stats／outcome_group_month_stats／去重素材兩表；法官、檢察官等月表不動。
+# 沒有「已重傳」標記：指定的區間一律重跑（先刪該月再插入，重跑無害）；失敗月把區間縮小重 dispatch。
+# 一個月要傳約 10 萬列，Supabase 是 Micro compute：shard 一次只跑一條（max-parallel: 1），全部約 10～16 小時。
+# 各 shard 不刷彙總（--no-refresh），最後由 refresh job 跑一次整條 refresh 鏈＋prune。
+# 跑之前確認當月月更（judgment-stats-monthly）不在跑；不要和其他回填同時跑。
+
+on:
+  workflow_dispatch:
+    inputs:
+      ranges_json:
+        description: '月份區間 shards（JSON array，格式 "起-迄"）'
+        required: false
+        default: '["202101-202110","202111-202208","202209-202306","202307-202404","202405-202502","202503-202512","202601-202610"]'
+
+concurrency:
+  group: judgment-namefill
+  cancel-in-progress: false
+
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        range: ${{ fromJSON(github.event.inputs.ranges_json || '["202101-202110","202111-202208","202209-202306","202307-202404","202405-202502","202503-202512","202601-202610"]') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install -r scripts/requirements.txt
+          # 官方 7zz：ubuntu 的 p7zip 16.02（2016）解不開部分「Update」重打包月包
+          # （200407/201001/201410/202404/202505 連續兩輪解壓失敗、本機新版 7-Zip 正常）
+          curl -sL https://github.com/ip7z/7zip/releases/download/24.09/7z2409-linux-x64.tar.xz -o /tmp/7z.tar.xz
+          sudo tar -xf /tmp/7z.tar.xz -C /usr/local/bin 7zz
+          7zz | head -2
+
+      - name: Resolve opendata.judicial.gov.tw via DoH（gov.tw DNS 拒答 Azure resolver）
+        run: |
+          IP=$(curl -s "https://dns.google/resolve?name=opendata.judicial.gov.tw&type=A" | jq -r '[.Answer[]? | select(.type==1)][0].data // empty')
+          if [ -z "$IP" ]; then IP=210.69.124.89; fi
+          echo "resolved: $IP"
+          echo "$IP opendata.judicial.gov.tw" | sudo tee -a /etc/hosts
+
+      - name: Namefill ${{ matrix.range }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          JUDICIAL_OPENDATA_USER: ${{ secrets.JUDICIAL_OPENDATA_USER }}
+          JUDICIAL_OPENDATA_PWD: ${{ secrets.JUDICIAL_OPENDATA_PWD }}
+          SEVENZ_PATH: 7zz
+        working-directory: scripts
+        run: |
+          RANGE="${{ matrix.range }}"
+          python judgment_stats.py namefill "${RANGE%-*}" "${RANGE#*-}" --no-refresh
+
+  refresh:
+    runs-on: ubuntu-latest
+    needs: shard
+    if: always()   # 部分 shard 失敗也先刷彙總（缺月重 dispatch 補跑即可）
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r scripts/requirements.txt
+
+      - name: Refresh 鏈＋prune
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        working-directory: scripts
+        run: python judgment_stats.py refresh

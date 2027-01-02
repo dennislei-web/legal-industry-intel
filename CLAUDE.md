@@ -309,21 +309,34 @@
   - 光桿「監督人／管理人」只在消債事件算；姓名前綴誤吃（「被告張九」）與假名字（「名冊律師」「公益律師」）的過濾在函式內
 
 - **法扶標註（mig 326，2027-01-02）**：裁判書當事人欄在律師姓名旁用括號標「法扶律師」的署名件數，用來看律師、事務所的法扶案占比。
-  `extract_lawyers_laf()`（回傳名單＋帶標註者；`extract_lawyers()` 是它的名單那一半，**名單判定沒有動**）→ parse 的 `lawyer_laf` →
+  `extract_lawyers_laf()`（回傳名單＋帶標註者；`extract_lawyers()` 是它的名單那一半）→ parse 的 `lawyer_laf` →
   `lawyer_laf_month_stats`（律師×法院×月×案類，窄表）→ `refresh_lawyer_laf_stats()`（在 `REFRESH_CHAIN`，排在 `refresh_lawyer_judgment_stats` 之後）→
   `lawyer_laf_stats`（依姓名、近 5 年，分母抄自 `lawyer_judgment_stats`）／`firm_laf_stats`（`lawyer_firm_lookup` 歸戶、同名不計、名目署名）。
   前端：律師 modal「法扶標註」卡（`renderLafCard`）、事務所 modal 訴訟戰力卡內一段（`loadFirmLaf`），共用註腳 `LAF_NOTE`。
   - 判定：姓名後緊接的括號（全形半形）內含「扶助」或「法扶」；括號獨佔下一行、或寫在姓名前面佔掉標籤欄（臺南、鳳山簡易庭）也收。
     指定辯護、公設辯護、義務辯護不算。`RE_BAD_NAME` 照舊擋「法扶」假名
   - **是下限**：法扶基金會專職律師抽樣的標註覆蓋率約七成（刑事 78%、民事 74%、家事 60%、行政 27%），最高法院不標。
-    對照：202506 月包地院刑事有選任辯護人的裁判書 25.1% 帶標註，官方 2025 年終結被告人次口徑 24.8%
-  - **整位律師沒被抽到的寫法**（`李○○法扶律師`、`何○○（法扶律師）`、`彭○○（法扶）律師`、`法律扶助基金會指派龍○○律師`；
-    姓名和「律師」之間夾了字，高雄、臺南、桃園地院常見，約占法扶標註的 5%）：`lawyer_month_stats` 本來就沒有這些署名，
-    分子分母都沒算到。要收得改 `RE_NAME_LAWYER` 那一層、全部月份重傳 `lawyer_month_stats`，還沒做
+    對照：202506 月包地院刑事有選任辯護人的裁判書 25.7% 帶標註，官方 2025 年終結被告人次口徑 24.8%
+  - **姓名和「律師」之間夾了法扶字樣的寫法**（2027-01 收進來；高雄、臺南、桃園、橋頭地院常見）：`李○○法扶律師`／`法律扶助律師`／
+    `扶助律師`、`何○○（法扶律師）`（括號前沒有「律師」）、`彭○○（法扶）律師`、`（財團法人）法律扶助基金會（指派）龍○○律師`、
+    `法律扶助張○○律師`、`法扶律師王○○律師`。`RE_NAME_LAWYER` 沒改：`_norm_laf_line()` 在抽姓名前把這些寫法改寫成
+    「姓名律師（法扶）」，姓名規則、`RE_BAD_NAME`、括號判定照舊；只改寫律師標籤行「標籤之後那一段」與續行，
+    `extract_lawyers_laf`／`extract_lawyers_sided`／`extract_lawyer_blocks` 三個迴圈都呼叫它（`extract_lawyers` 是第一支的名單）。
+    逐份比對：202506 多 131 件署名（+0.49%）、法扶標註 2,755→2,890；202106 多 118 件（+1.05%）、1,192→1,310；兩個月都沒有少人、假名 0
+  - **舊月份還沒重傳**：改寫規則合併後的月更才有這些署名；`lawyer_month_stats` 與跟著律師名單走的月表（配對三表、
+    `lawyer_pair_month_stats`、`lawyer_amount_month_stats`、去重素材兩表、勝敗、法扶）要用
+    `python judgment_stats.py namefill <起> <迄> [--no-refresh]` 重傳（雲端 `gh workflow run judgment-namefill.yml`，一次一條 shard、
+    約 10～16 小時）。配對三表只傳近 60 月視窗內的月份、202101 以前只傳 `lawyer_month_stats`；沒有「已重傳」標記，指定區間一律重跑。
+    法扶回填（`laffill`）還沒跑過的話，直接跑 `namefill` 就一併帶上，不必兩支都跑
+  - **還抽不到的**：`法扶律師　蘇○○律師`／`扶助律師　吳○○律師`（把「法扶律師」當標籤、整行沒有代理人或辯護人字樣；臺南高分院、宜蘭地院）、
+    `劉○○律師  法律扶助基金會花蓮分會`（註記沒括號寫在後面，姓名有、旗標沒有）、姓名含造字的。202506「當事人欄有法扶字樣但沒標到」
+    剩 44 份（原 170），其中約 30 份是基金會自己當聲請人或代理人、與律師無關
+  - 另有三支腳本自己抄了一份姓名抽取、沒有跟著改：`client_concentration.py`、`corp_party_stats.py`、`phase2_sample_pairs.py`
+    （`lawyer_case_amount.py` 吃 `client_concentration` 的快取）——它們少掉的就是這 0.5%～1% 的署名
   - 回填：`python judgment_stats.py laffill <起> <迄> [--force] [--no-refresh]`（強制重解、只傳這張月表；已有列的月份跳過）；
     雲端 `gh workflow run judgment-laffill.yml`（預設 202101–202610、7 個 shard）。月更自動帶上；表不存在時月更只警告略過這一張
   - 驗證：`python scripts/test_laf_extract.py`（版式小測試，不連資料庫）；`python scripts/laf_validate.py <月> --staff`
-    （讀月包：新舊名單逐份比對、假名檢查、各案類占比、地院刑事對照、專職律師覆蓋率；不寫資料庫）
+    （讀月包：與不做夾字改寫的舊名單逐份比對、假名檢查、各案類占比、地院刑事對照、專職律師覆蓋率；`--added N` 列新增的名字；不寫資料庫）
   - 事務所層的歸戶表 `lawyer_firm_lookup` 由 `refresh_firm_map_cache` 維護（月更尾端＋每週名冊週掃），名冊剛變動時最多落後一週
 
 ## 所級案件量去重（migration 186，2026-09-01）
