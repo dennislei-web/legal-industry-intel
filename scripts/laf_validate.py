@@ -4,9 +4,11 @@
   python laf_validate.py 202506              # 月包要先在 WORK_DIR（沒有就下載＋解壓）
   python laf_validate.py 202506 --staff      # 另讀名冊（唯讀）算法扶基金會專職律師的標註覆蓋率
   python laf_validate.py 202506 --missed 40  # 列出當事人欄有「法扶／扶助」但沒掛到任何律師的行
+  python laf_validate.py 202506 --added 100  # 列出夾字寫法改寫後新增的名字（件數多的在前）與一行原文
 
 印出：
-  1. 新舊抽取的律師名清單是否逐份相同（extract_lawyers 不能因為加了法扶旗標而變）
+  1. 與「不做夾字改寫」的舊抽取逐份比對：舊名單的人不能少、不能改名（應為 0）；
+     新增的署名（李三法扶律師、何四（法扶律師）這類原本整位抽不到的）列出件數與占比
   2. 假名檢查：抽到的名字裡有沒有含「法扶／扶助」的
   3. 各案類的法扶署名件數與占比
   4. 地院刑事、當事人欄有「選任辯護人」的裁判書中，帶法扶標註的比例
@@ -30,7 +32,7 @@ RE_LAF_WORD = re.compile(r'法\s*扶|扶\s*助')
 
 
 def old_extract_lawyers(jfull):
-    """改版前的 extract_lawyers（原樣留在這裡當對照）"""
+    """改版前的 extract_lawyers（沒有 _norm_laf_line 夾字改寫；原樣留在這裡當對照）"""
     names = []
 
     def add(seg):
@@ -78,11 +80,14 @@ def staff_names():
 def main():
     ym = sys.argv[1]
     n_missed = int(sys.argv[sys.argv.index('--missed') + 1]) if '--missed' in sys.argv else 0
+    n_added = int(sys.argv[sys.argv.index('--added') + 1]) if '--added' in sys.argv else 0
     staff = staff_names() if '--staff' in sys.argv else set()
     js.download(ym)
     root_dir = js.extract_month(ym)
 
-    n_docs = n_diff = 0
+    n_docs = n_diff = n_lost = n_old = 0
+    added = defaultdict(int)     # 新增的名字 → 件數
+    added_line = {}
     bad_names = defaultdict(int)
     tot = defaultdict(int)       # cat → 律師署名件數
     laf_n = defaultdict(int)     # cat → 其中法扶
@@ -105,8 +110,18 @@ def main():
                 continue
             n_docs += 1
             names, laf = js.extract_lawyers_laf(jfull)
-            if names != old_extract_lawyers(jfull):
+            old = old_extract_lawyers(jfull)
+            n_old += len(old)
+            if names != old:
                 n_diff += 1
+                if [n for n in names if n in old] != old:
+                    n_lost += 1
+                for n in names:
+                    if n not in old:
+                        added[n] += 1
+                        if n not in added_line:
+                            added_line[n] = next((ln.strip()[:60] for ln in jfull[:4000].splitlines()
+                                                  if n in re.sub(r'[\s　]', '', ln) and '扶' in ln), '')
             for n in names:
                 if RE_LAF_WORD.search(n):
                     bad_names[n] += 1
@@ -139,7 +154,12 @@ def main():
                             break
 
     print(f'{ym}：{n_docs} 份裁判書')
-    print(f'1. 律師名清單與改版前不同的裁判書：{n_diff}（應為 0）')
+    n_add = sum(added.values())
+    print(f'1. 舊名單的人少了或改了名的裁判書：{n_lost}（應為 0）')
+    print(f'   夾字改寫後新增署名：{n_add} 件、{len(added)} 個名字、{n_diff} 份裁判書'
+          f'（占改寫前律師署名 {n_old} 件的 {n_add * 100 / max(n_old, 1):.2f}%）')
+    for n in sorted(added, key=lambda x: -added[x])[:n_added]:
+        print(f'   + {n} {added[n]}｜{added_line[n]}')
     print(f'2. 含「法扶／扶助」的假名：{dict(bad_names) or 0}（應為 0）')
     print('3. 各案類法扶署名')
     for cat in sorted(tot, key=lambda c: -tot[c]):

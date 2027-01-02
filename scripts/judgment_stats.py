@@ -23,6 +23,7 @@ refresh_judge_judgment_stats() 彙總成 judge_judgment_stats 供前端 view 使
   python judgment_stats.py outcomefill 202101 202610 # 勝敗回填（強制重解、只傳 outcome_group_month_stats；需 case_outcome_parse.py）
   python judgment_stats.py appointfill 202105 202610 # 法院選任職務回填（強制重解、只傳 lawyer_appoint_month_stats）
   python judgment_stats.py laffill 202101 202610     # 法扶標註回填（強制重解、只傳 lawyer_laf_month_stats）
+  python judgment_stats.py namefill 202101 202610    # 律師姓名抽取規則改版後重傳（強制重解、只傳跟著律師名單走的月表）
   python judgment_stats.py causemap-resync [--dry-run] [--no-refresh]  # 案由分類規則改版後，全部鍵用現行規則重算（不重解月包）
 
 需要 7z 可執行檔（本機 scoop 已裝；GitHub Actions 需 apt install p7zip-full p7zip-rar）。
@@ -299,13 +300,61 @@ RE_BAD_NAME = re.compile(
 # 指定辯護、公設辯護、義務辯護都不含這兩個詞，不算。
 # 只看「緊接在該位律師後面」的括號；括號自己佔一行（上一行最後一位律師的註記）、或寫在
 # 該行姓名前面佔掉標籤欄的也收。寫在別處（理由欄）的抓不到，所以是下限。
-# 抓不到的還有「整位律師本來就沒被抽到」的寫法（202506 實測約占法扶標註的 5%）：
-#   李明益法扶律師／何政謙（法扶律師）／彭瑞明（法扶）律師／法律扶助基金會指派龍其祥律師
-# 姓名和「律師」之間夾了字，RE_NAME_LAWYER 認不出姓名，lawyer_month_stats 也沒有這一筆；
-# 分子分母都沒算到，不影響占比。要收就得動姓名抽取、全部月份重傳 lawyer_month_stats，另案處理。
+# 姓名和「律師」之間夾了法扶字樣的寫法（李三法扶律師、何四（法扶律師）…）由 _norm_laf_line() 先改寫成
+# 「姓名律師（法扶）」再進姓名規則，見下方。
 RE_LAF_NOTE = re.compile(r'[\s　]*[（(]([^）)\n]*)')
 RE_LAF_LEAD = re.compile(r'^[\s　]*[（(]([^）)]*)[）)][\s　]*$')
 RE_NOTE_ONLY = re.compile(r'^[（(]([^）)]*)[）)]?$')
+
+
+# ── 姓名和「律師」之間夾了法扶字樣 ──
+# 高雄、臺南、桃園地院常見（202506 約占法扶標註的 5%），RE_NAME_LAWYER 認不出姓名、整位律師沒被抽到：
+#   選任辯護人  李三法扶律師／李三法律扶助律師／李三扶助律師   （姓名直接接）
+#   選任辯護人  彭五（法扶）律師                      （括號夾在姓名和律師之間）
+#   代理人      何四（法扶律師）／何四(法扶律師)      （括號前沒有「律師」）
+#   訴訟代理人  財團法人法律扶助基金會指派龍六律師／法律扶助張七律師／法扶律師張七律師   （寫在姓名前）
+# 做法：抽姓名前先把這幾種寫法改寫成「姓名律師（法扶）」，之後的姓名規則、RE_BAD_NAME、法扶括號判定
+# 全部照舊。只改寫律師標籤行「標籤之後那一段」與其續行（各支 extract_* 抽姓名的同一個範圍），所以
+# 「何四（法扶律師）」這種沒有律師稱謂的寫法只有出現在那裡才會被收；標籤本身不在改寫範圍內，
+# 「訴訟代理人（法扶律師）張三律師」的括號才不會被當成接在「人」後面。不含「扶」字的原樣返回。
+_LAFW = r'(?:法\s*律\s*扶\s*助|法\s*扶|扶\s*助)'
+_HAN = '[一-鿿]'
+# 彭五（法扶）律師／彭五（法扶律師）律師
+RE_LAF_MID = re.compile(r'(?<=' + _HAN + r')(?<!師)[\s　]*[（(]\s*' + _LAFW + r'[^（()）\n]{0,8}[）)]\s*律\s*師(?!\s*事\s*務\s*所)')
+# 何四（法扶律師）：括號內只有法扶字樣＋律師，而且括號前不是「律師」
+RE_LAF_PAREN = re.compile(r'(?<=' + _HAN + r')(?<!師)[\s　]*[（(]\s*' + _LAFW + r'\s*律\s*師\s*[）)]')
+# 李三法扶律師／李三法律扶助律師／李三扶助律師（高雄地院消債）。前一個字是「法／律」不收：
+# 「法律扶助律師李四律師」會從「扶助律師」比中、變出假名「法律」（那種寫法由 RE_LAF_PREFIX 收）
+RE_LAF_INFIX = re.compile(r'(?<=' + _HAN + r')(?<![師法律])(?<!財團法人)[\s　]*' + _LAFW + r'\s*律\s*師(?!\s*事\s*務\s*所)')
+# 李三律師法扶律師：姓名本來就抽得到，只是註記沒有括號
+RE_LAF_TAIL = re.compile(r'(?<=律師)[\s　]*' + _LAFW + r'\s*律\s*師')
+# 財團法人法律扶助基金會（○○分會）指派（之）龍六律師／法律扶助張七律師／法扶律師張七律師
+RE_LAF_PREFIX = re.compile(
+    r'(?:財\s*團\s*法\s*人\s*)?(?:法\s*律\s*扶\s*助|法\s*扶)(?:\s*律\s*師|(?:\s*基\s*金\s*會)?(?:' + _HAN + r'{2,3}分\s*會)?'
+    r'(?:\s*(?:指\s*派|選\s*派|指\s*定))?(?:\s*之)?)[\s　]*(' + _HAN + r'{2,4})\s*律\s*師(?!\s*事\s*務\s*所)')
+RE_PAREN_SPAN = re.compile(r'[（(][^）)]*[）)]?')
+
+
+def _norm_laf_line(line):
+    """把姓名和「律師」之間夾了法扶字樣的寫法改寫成「姓名律師（法扶）」；其餘原樣。"""
+    if '扶' not in line:
+        return line
+    line = RE_LAF_MID.sub('律師（法扶）', line)
+    line = RE_LAF_PAREN.sub('律師（法扶）', line)
+    # 後兩種沒有括號當邊界：原本就寫在括號註記裡的字（張三律師（財團法人法律扶助基金會指派律師））不動
+    spans = [m.span() for m in RE_PAREN_SPAN.finditer(line)]
+
+    def outside(m, repl):
+        if any(a <= m.start() < b for a, b in spans):
+            return m.group(0)
+        return m.expand(repl)
+
+    line2 = RE_LAF_TAIL.sub(lambda m: outside(m, '（法扶）'), line)
+    line2 = RE_LAF_INFIX.sub(lambda m: outside(m, '律師（法扶）'), line2)
+    if line2 != line:
+        line = line2
+        spans = [m.span() for m in RE_PAREN_SPAN.finditer(line)]
+    return RE_LAF_PREFIX.sub(lambda m: outside(m, r'\1律師（法扶）'), line)
 
 
 def _is_laf_note(text):
@@ -334,8 +383,7 @@ def _laf_names(seg):
 
 
 def extract_lawyers_laf(jfull):
-    """回傳 (names, laf)：names 與 extract_lawyers() 完全相同（同一套 block parser，姓名清單的
-    判定一行都沒動）；laf＝其中帶法扶括號註記的律師名集合（同一人在同一份裁判出現多次，任一次有標即算）。"""
+    """回傳 (names, laf)：names 與 extract_lawyers() 完全相同（同一套 block parser）；laf＝其中帶法扶括號註記的律師名集合（同一人在同一份裁判出現多次，任一次有標即算）。"""
     names = []
     laf = set()
 
@@ -359,13 +407,14 @@ def extract_lawyers_laf(jfull):
             last = None
             for m in RE_ROLE_TOKEN.finditer(line):
                 last = m
-            seg = line[last.end():] if last else line
+            seg = _norm_laf_line(line[last.end():] if last else line)
             add(seg)
             laf |= _laf_names(seg)
             last_names = [re.sub(r'[\s　]', '', m.group(1)) for m in RE_NAME_LAWYER.finditer(seg)]
             in_block = True
         elif in_block:
             # 續行：去掉括號附註後整行只剩「姓名+律師」才視為同 block
+            line = _norm_laf_line(line)
             stripped = re.sub(r'[（(][^）)]*[）)]?', '', line)
             leftover = re.sub(r'[\s　]', '', RE_NAME_LAWYER.sub('', stripped))
             if RE_NAME_LAWYER.search(stripped) and not leftover:
@@ -450,9 +499,10 @@ def extract_lawyers_sided(jfull):
             last = None
             for m in RE_ROLE_TOKEN.finditer(line):
                 last = m
-            add(line[last.end():] if last else line, camp_here)
+            add(_norm_laf_line(line[last.end():] if last else line), camp_here)
             in_block = True
         elif in_block:
+            line = _norm_laf_line(line)
             stripped = re.sub(r'[（(][^）)]*[）)]?', '', line)
             leftover = re.sub(r'[\s　]', '', RE_NAME_LAWYER.sub('', stripped))
             if RE_NAME_LAWYER.search(stripped) and not leftover:
@@ -498,9 +548,10 @@ def extract_lawyer_blocks(jfull, min_size=2):
             last = None
             for m in RE_ROLE_TOKEN.finditer(line):
                 last = m
-            add(line[last.end():] if last else line)
+            add(_norm_laf_line(line[last.end():] if last else line))
             in_block = True
         elif in_block:
+            line = _norm_laf_line(line)
             stripped = re.sub(r'[（(][^）)]*[）)]?', '', line)
             leftover = re.sub(r'[\s　]', '', RE_NAME_LAWYER.sub('', stripped))
             if RE_NAME_LAWYER.search(stripped) and not leftover:
@@ -1722,6 +1773,22 @@ def _call_rpc(rpc, payload=None, marker=None, wait_max=660, tries=3, http_timeou
     return False, f'{detail}（共試 {attempt} 次）'
 
 
+def pair_window_start(maxym=None):
+    """配對三表滾動視窗的起始月（資料最新月 − 59 月）；maxym 不給就讀 lawyer_judge_pairs 的最新月。"""
+    if maxym is None:
+        r = requests.get(f'{SUPABASE_URL}/rest/v1/lawyer_judge_pairs',
+                         params={'select': 'yyyymm', 'order': 'yyyymm.desc', 'limit': 1},
+                         headers=HEADERS_SB, timeout=30, verify=False)
+        r.raise_for_status()
+        maxym = r.json()[0]['yyyymm']
+    y, m = int(maxym[:4]), int(maxym[4:])
+    m -= 59
+    while m <= 0:
+        y -= 1
+        m += 12
+    return f'{y}{m:02d}'
+
+
 def prune_pairs():
     """滾動視窗維護：刪掉配對三表中早於 (資料最新月 − 59 月) 的列。
     月更 run 後呼叫，讓配對表恆為近 60 月。回傳結果列；刪除條件是「早於門檻」，
@@ -1737,13 +1804,7 @@ def prune_pairs():
         return [(name, 'fail', f'讀不到 lawyer_judge_pairs 最新月：{type(e).__name__}（{str(e)[:100]}）', 0)]
     if not rows:
         return []
-    maxym = rows[0]['yyyymm']
-    y, m = int(maxym[:4]), int(maxym[4:])
-    m -= 59
-    while m <= 0:
-        y -= 1
-        m += 12
-    cutoff = f'{y}{m:02d}'
+    cutoff = pair_window_start(rows[0]['yyyymm'])
     t0 = time.time()
     bad = []
     for table in ('lawyer_judge_pairs', 'lawyer_cocounsel_pairs', 'lawyer_opposing_pairs'):
@@ -2076,6 +2137,49 @@ if __name__ == '__main__':
                 failed.append('refresh')
         if failed:
             print(f'最終失敗: {failed}')
+            sys.exit(1)
+    elif cmd == 'namefill':
+        # 律師姓名抽取規則改版後的重傳（2027-01：夾了法扶字樣的署名，_norm_laf_line）：強制重解，只傳
+        # 「內容跟著律師名單走」的月表；法官／檢察官／字別／選任職務的月表不受影響、不重傳。
+        #   · 配對三表是近 60 月滾動視窗：視窗外的月份不傳（傳了會把已 prune 的列灌回去）
+        #   · 202101 以前只傳 lawyer_month_stats：其餘幾張都是 202101 起才有資料，往前灌會把去重、勝敗等
+        #     下游的月份範圍撐開
+        # 沒有「已重傳」的標記可查，指定的區間一律重跑（每張表都是先刪該月再插入，重跑無害）。
+        # 收尾跑整條 refresh 鏈＋prune（--no-refresh 可略過，分 shard 跑時最後再刷一次）。
+        NAME_TABLES = ('lawyer_month_stats', 'lawyer_pair_month_stats', 'lawyer_amount_month_stats',
+                       'lawyer_laf_month_stats', 'outcome_group_month_stats',
+                       'lawyer_group_month_stats', 'lawyer_group_court_month_stats')
+        PAIR_TABLES = ('lawyer_judge_pairs', 'lawyer_cocounsel_pairs', 'lawyer_opposing_pairs')
+        win = pair_window_start()
+        print(f'配對三表視窗起始月 {win}：更早的月份不傳配對三表')
+        failed = []
+        for ym in month_range(sys.argv[2], sys.argv[3]):
+            tables = (('lawyer_month_stats',) if ym < '202101'
+                      else NAME_TABLES + (PAIR_TABLES if ym >= win else ()))
+            try:
+                old_agg = os.path.join(WORK_DIR, f'{ym}_agg.json')
+                if os.path.exists(old_agg):
+                    os.remove(old_agg)
+                print(f'=== {ym} ===')
+                download(ym)
+                parse(ym)
+                upload(ym, tables=tables)
+                cleanup(ym, purge_rar=True)
+            except Exception as e:
+                print(f'{ym}: 失敗 — {e}，90 秒後重試上傳一次')
+                time.sleep(90)
+                try:
+                    upload(ym, tables=tables)
+                    cleanup(ym, purge_rar=True)
+                    print(f'{ym}: 重試成功')
+                except Exception as e2:
+                    print(f'{ym}: 重試仍失敗 — {e2}（重 dispatch 可補跑）')
+                    failed.append(ym)
+        if failed:
+            print(f'最終失敗: {failed}')
+        if '--no-refresh' not in sys.argv:
+            refresh_and_report(prune=True)
+        if failed:
             sys.exit(1)
     elif cmd == 'pairamtfill':
         # 逐案層回填（mig 170）：同 block 共同列名 pair ＋ 民事標的金額。

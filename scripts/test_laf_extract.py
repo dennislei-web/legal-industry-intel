@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""法扶標註抽取（judgment_stats.extract_lawyers_laf，mig 326）的小測試。
+"""法扶標註抽取（judgment_stats.extract_lawyers_laf，mig 326）與夾字寫法改寫（_norm_laf_line）的小測試。
 
   python test_laf_extract.py        # 不需要 pytest、不連資料庫；全部通過印 OK，否則 exit 1
   pytest test_laf_extract.py        # 也可以
 
-當事人欄的版式取自 2025-06 月包實際出現的寫法，姓名一律換成虛構的。
+當事人欄的版式取自 2025-06、2021-06 月包實際出現的寫法，姓名一律換成虛構的。
 """
 import os
+import re
 import sys
 
 os.environ.setdefault('SUPABASE_URL', 'http://localhost')
 os.environ.setdefault('SUPABASE_SERVICE_KEY', 'x')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from judgment_stats import extract_lawyers, extract_lawyers_laf  # noqa: E402
+from judgment_stats import (extract_lawyers, extract_lawyers_laf,  # noqa: E402
+                            extract_lawyers_sided, extract_lawyer_blocks)
 
 # (說明, 當事人欄文字, 預期律師名單, 預期帶法扶標註者)
 CASES = [
@@ -77,16 +79,63 @@ CASES = [
     ('同一人出現兩次，一次有標就算',
      '上  訴  人  甲○○\n選任辯護人  張四律師\n上  訴  人  壬○○\n選任辯護人  張四律師（法扶律師）\n',
      ['張四'], {'張四'}),
-    # 以下三種是「整位律師本來就抽不到」的寫法（姓名和律師之間夾了字）：名單與標註都應為空，
-    # 重點是不能冒出「法扶」「扶助」之類的假名
+    # 以下是姓名和「律師」之間夾了法扶字樣的寫法（_norm_laf_line 先改寫成「姓名律師（法扶）」再抽）
     ('姓名後直接接法扶律師（高雄、臺南常見）',
      '被      告  甲○○\n選任辯護人  孔五法扶律師\n',
-     [], set()),
+     ['孔五'], {'孔五'}),
+    ('姓名後直接接法律扶助律師',
+     '被      告  甲○○\n選任辯護人  華七成法律扶助律師\n',
+     ['華七成'], {'華七成'}),
+    ('姓名後直接接扶助律師（高雄地院消債）',
+     '債  務  人  甲○○\n代  理  人  金八扶助律師(兼管理人)\n',
+     ['金八'], {'金八'}),
+    ('姓名和法扶律師之間有空白',
+     '債  務  人  甲○○\n代  理  人  魏九如  法扶律師\n',
+     ['魏九如'], {'魏九如'}),
     ('括號夾在姓名和律師之間',
      '被      告  甲○○\n選任辯護人  曹六（法扶）律師\n',
-     [], set()),
+     ['曹六'], {'曹六'}),
+    ('只有括號、沒有律師稱謂（全形）',
+     '被      告  甲○○\n選任辯護人  陶一（法扶律師）\n',
+     ['陶一'], {'陶一'}),
+    ('只有括號、沒有律師稱謂（半形、法律扶助律師）',
+     '聲  請  人  丙○○\n代  理  人 姜二文(法律扶助律師)\n',
+     ['姜二文'], {'姜二文'}),
     ('基金會指派寫在姓名前',
      '原      告  乙○○\n訴訟代理人  財團法人法律扶助基金會指派嚴七律師\n',
+     ['嚴七'], {'嚴七'}),
+    ('基金會寫在姓名前、中間有空白',
+     '原      告  乙○○\n訴訟代理人  財團法人法律扶助基金會  戚三律師\n',
+     ['戚三'], {'戚三'}),
+    ('法律扶助寫在姓名前',
+     '被      告  甲○○\n選任辯護人  法律扶助謝四海律師\n',
+     ['謝四海'], {'謝四海'}),
+    ('法扶律師寫在姓名前',
+     '被      告  甲○○\n選任辯護人  法扶律師鄒五律師\n',
+     ['鄒五'], {'鄒五'}),
+    ('法律扶助律師寫在姓名前（不能冒出假名「法律」）',
+     '告  訴  人  甲○○\n代  理  人  法律扶助律師喻六律師\n',
+     ['喻六'], {'喻六'}),
+    ('律師後面再接法扶律師、沒有括號',
+     '原      告  乙○○\n訴訟代理人  柏七律師法扶律師\n',
+     ['柏七'], {'柏七'}),
+    ('夾字寫法與一般寫法同行',
+     '被      告  甲○○\n選任辯護人  孔五法扶律師　陳十全律師\n',
+     ['孔五', '陳十全'], {'孔五'}),
+    ('夾字寫法在續行',
+     '原      告  乙○○\n訴訟代理人  褚一律師\n            水八（法扶律師）\n            竇九法扶律師\n被      告  戊○○\n',
+     ['褚一', '水八', '竇九'], {'水八', '竇九'}),
+    ('註記寫在標籤後面、姓名前面（括號不能被當成接在「人」後面）',
+     '原      告  乙○○\n訴訟代理人（法扶律師）章十律師\n',
+     ['章十'], {'章十'}),
+    ('括號註記裡的字不改寫',
+     '原      告  乙○○\n訴訟代理人  雲一律師（財團法人法律扶助基金會指派律師）\n',
+     ['雲一'], {'雲一'}),
+    ('當事人姓名後的括號不收（不是律師標籤行）',
+     '被      告  蘇二（法扶律師）\n聲  請  人  潘三法扶律師\n',
+     [], set()),
+    ('基金會自己當當事人或代理人，沒有律師',
+     '聲  請  人  財團法人法律扶助基金會\n代  理  人  財團法人法律扶助基金會屏東分會\n',
      [], set()),
 ]
 
@@ -96,7 +145,11 @@ def check(desc, text, names, laf):
     assert got_names == names, f'{desc}：名單 {got_names}，預期 {names}'
     assert got_laf == laf, f'{desc}：法扶 {got_laf}，預期 {laf}'
     assert extract_lawyers(text) == names, f'{desc}：extract_lawyers 與 extract_lawyers_laf 名單不同'
-    assert not [n for n in got_names if '法扶' in n or '扶助' in n], f'{desc}：冒出假名 {got_names}'
+    assert not [n for n in got_names if re.search('法扶|扶助|基金會|法律|財團', n)], f'{desc}：冒出假名 {got_names}'
+    # 四支用同一套姓名規則
+    assert set(extract_lawyers_sided(text)) == set(names), f'{desc}：extract_lawyers_sided 名單不同'
+    flat = [n for b in extract_lawyer_blocks(text, min_size=1) for n in b]
+    assert set(flat) == set(names), f'{desc}：extract_lawyer_blocks 名單不同 {flat}'
 
 
 def test_laf_extract():
