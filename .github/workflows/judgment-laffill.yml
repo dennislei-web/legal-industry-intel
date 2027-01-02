@@ -1,0 +1,90 @@
+name: 法扶標註回填（laffill）
+
+# 裁判書當事人欄「○○○律師（法扶律師）」標註的署名件數回填（mig 326，模式同 judgment-appointfill.yml）。
+# 先套用 migration 326 再跑。laffill 冪等：lawyer_laf_month_stats 已有該月的列就跳過，失敗月重 dispatch 即補。
+# 只傳這一張月表（其餘月表內容不變；pair 三表是滾動視窗，老月份重傳會灌回已 prune 的列）。
+# shard 月份區間互斥；各 shard 不刷彙總（--no-refresh），最後由 refresh job 刷一次。
+# 預設區間＝202101-202610（7 個 shard、每個 10 個月）；之後的新月份由月更自動帶上，不必再跑這支。
+
+on:
+  workflow_dispatch:
+    inputs:
+      ranges_json:
+        description: '月份區間 shards（JSON array，格式 "起-迄"）'
+        required: false
+        default: '["202101-202110","202111-202208","202209-202306","202307-202404","202405-202502","202503-202512","202601-202610"]'
+      force:
+        description: '已有資料的月份也重解（抽取規則改過時用），填 true'
+        required: false
+        default: 'false'
+
+concurrency:
+  group: judgment-laffill
+  cancel-in-progress: false
+
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        range: ${{ fromJSON(github.event.inputs.ranges_json || '["202101-202110","202111-202208","202209-202306","202307-202404","202405-202502","202503-202512","202601-202610"]') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install -r scripts/requirements.txt
+          # 官方 7zz：ubuntu 的 p7zip 16.02（2016）解不開部分「Update」重打包月包
+          # （200407/201001/201410/202404/202505 連續兩輪解壓失敗、本機新版 7-Zip 正常）
+          curl -sL https://github.com/ip7z/7zip/releases/download/24.09/7z2409-linux-x64.tar.xz -o /tmp/7z.tar.xz
+          sudo tar -xf /tmp/7z.tar.xz -C /usr/local/bin 7zz
+          7zz | head -2
+
+      - name: Resolve opendata.judicial.gov.tw via DoH（gov.tw DNS 拒答 Azure resolver）
+        run: |
+          IP=$(curl -s "https://dns.google/resolve?name=opendata.judicial.gov.tw&type=A" | jq -r '[.Answer[]? | select(.type==1)][0].data // empty')
+          if [ -z "$IP" ]; then IP=210.69.124.89; fi
+          echo "resolved: $IP"
+          echo "$IP opendata.judicial.gov.tw" | sudo tee -a /etc/hosts
+
+      - name: Laffill ${{ matrix.range }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          JUDICIAL_OPENDATA_USER: ${{ secrets.JUDICIAL_OPENDATA_USER }}
+          JUDICIAL_OPENDATA_PWD: ${{ secrets.JUDICIAL_OPENDATA_PWD }}
+          SEVENZ_PATH: 7zz
+        working-directory: scripts
+        run: |
+          RANGE="${{ matrix.range }}"
+          python judgment_stats.py laffill "${RANGE%-*}" "${RANGE#*-}" --no-refresh ${{ github.event.inputs.force == 'true' && '--force' || '' }}
+
+  refresh:
+    runs-on: ubuntu-latest
+    needs: shard
+    if: always()   # 部分 shard 失敗也先刷彙總（缺月重 dispatch 補跑即可）
+    timeout-minutes: 20
+    steps:
+      - name: Refresh 法扶標註彙總
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          pip install -q requests
+          python - <<'EOF'
+          import os, requests, sys
+          url = os.environ['SUPABASE_URL'].strip()
+          key = os.environ['SUPABASE_SERVICE_KEY'].strip()
+          H = {'apikey': key, 'Authorization': f'Bearer {key}'}
+          r = requests.post(f'{url}/rest/v1/rpc/refresh_lawyer_laf_stats', json={},
+                            headers={**H, 'Content-Type': 'application/json'}, timeout=600)
+          print('refresh_lawyer_laf_stats HTTP', r.status_code, '' if r.ok else r.text[:200])
+          if not r.ok:
+              sys.exit(1)  # refresh 失敗不能讓 job 假綠燈
+          EOF

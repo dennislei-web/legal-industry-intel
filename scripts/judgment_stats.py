@@ -22,6 +22,7 @@ refresh_judge_judgment_stats() 彙總成 judge_judgment_stats 供前端 view 使
   python judgment_stats.py doctypefill 199601 202605 # 判決/裁定回填（強制重解、只傳 judge/lawyer 月表）
   python judgment_stats.py outcomefill 202101 202610 # 勝敗回填（強制重解、只傳 outcome_group_month_stats；需 case_outcome_parse.py）
   python judgment_stats.py appointfill 202105 202610 # 法院選任職務回填（強制重解、只傳 lawyer_appoint_month_stats）
+  python judgment_stats.py laffill 202101 202610     # 法扶標註回填（強制重解、只傳 lawyer_laf_month_stats）
   python judgment_stats.py causemap-resync [--dry-run] [--no-refresh]  # 案由分類規則改版後，全部鍵用現行規則重算（不重解月包）
 
 需要 7z 可執行檔（本機 scoop 已裝；GitHub Actions 需 apt install p7zip-full p7zip-rar）。
@@ -289,9 +290,54 @@ RE_BAD_NAME = re.compile(
     r'扶助|法扶|義務|指定|指派|辯護|送達|代收|基金會|具有|條及|本院|到庭|職務|事務|律師')
 
 
-def extract_lawyers(jfull):
-    """從裁判書當事人欄抽出律師姓名（去重；含同標籤多律師與續行）"""
+# ── 法扶標註（mig 326）──
+# 當事人欄在律師姓名後面用括號標「法扶律師」：
+#   選任辯護人　張三律師（法扶律師）
+#   訴訟代理人　李四律師(法律扶助)　王五律師          ← 逐位標，同一份裁判可以有法扶與非法扶律師
+# 寫法至少六種（法扶律師／法律扶助律師／法律扶助／法扶／扶助律師／法律扶助基金會指派），全形半形
+# 括號都有，括號內偶有其他字（「法扶律師，嗣經終止委任」）→ 括號內去空白後含「扶助」或「法扶」即算。
+# 指定辯護、公設辯護、義務辯護都不含這兩個詞，不算。
+# 只看「緊接在該位律師後面」的括號；括號自己佔一行（上一行最後一位律師的註記）、或寫在
+# 該行姓名前面佔掉標籤欄的也收。寫在別處（理由欄）的抓不到，所以是下限。
+# 抓不到的還有「整位律師本來就沒被抽到」的寫法（202506 實測約占法扶標註的 5%）：
+#   李明益法扶律師／何政謙（法扶律師）／彭瑞明（法扶）律師／法律扶助基金會指派龍其祥律師
+# 姓名和「律師」之間夾了字，RE_NAME_LAWYER 認不出姓名，lawyer_month_stats 也沒有這一筆；
+# 分子分母都沒算到，不影響占比。要收就得動姓名抽取、全部月份重傳 lawyer_month_stats，另案處理。
+RE_LAF_NOTE = re.compile(r'[\s　]*[（(]([^）)\n]*)')
+RE_LAF_LEAD = re.compile(r'^[\s　]*[（(]([^）)]*)[）)][\s　]*$')
+RE_NOTE_ONLY = re.compile(r'^[（(]([^）)]*)[）)]?$')
+
+
+def _is_laf_note(text):
+    t = re.sub(r'[\s　]', '', text)
+    return '扶助' in t or '法扶' in t
+
+
+def _laf_names(seg):
+    """seg 內姓名後緊接法扶括號註記的律師名（姓名規則同各 extract_* 的 add()）"""
+    out = set()
+    for m in RE_NAME_LAWYER.finditer(seg):
+        n = re.sub(r'[\s　]', '', m.group(1))
+        if 2 <= len(n) <= 4 and not RE_BAD_NAME.search(n):
+            nm = RE_LAF_NOTE.match(seg, m.end())
+            if nm and _is_laf_note(nm.group(1)):
+                out.add(n)
+            else:
+                # 註記寫在姓名前面、佔掉標籤欄的版式（臺南、鳳山簡易庭等）：
+                #   訴訟代理人
+                #   (法扶律師)  林威成律師
+                # 只認「姓名前面整段就只有一個括號」的那一位，免得把前一位律師後面的括號算到下一位頭上
+                pm = RE_LAF_LEAD.match(seg[:m.start()])
+                if pm and _is_laf_note(pm.group(1)):
+                    out.add(n)
+    return out
+
+
+def extract_lawyers_laf(jfull):
+    """回傳 (names, laf)：names 與 extract_lawyers() 完全相同（同一套 block parser，姓名清單的
+    判定一行都沒動）；laf＝其中帶法扶括號註記的律師名集合（同一人在同一份裁判出現多次，任一次有標即算）。"""
     names = []
+    laf = set()
 
     def add(seg):
         for m in RE_NAME_LAWYER.finditer(seg):
@@ -300,6 +346,7 @@ def extract_lawyers(jfull):
                 names.append(n)
 
     in_block = False
+    last_names = ()          # 上一個律師行抓到的名字（括號註記獨佔下一行時，掛給最後一位）
     for line in jfull[:4000].splitlines():
         flat = re.sub(r'[\s　]', '', line)
         if not flat:
@@ -312,7 +359,10 @@ def extract_lawyers(jfull):
             last = None
             for m in RE_ROLE_TOKEN.finditer(line):
                 last = m
-            add(line[last.end():] if last else line)
+            seg = line[last.end():] if last else line
+            add(seg)
+            laf |= _laf_names(seg)
+            last_names = [re.sub(r'[\s　]', '', m.group(1)) for m in RE_NAME_LAWYER.finditer(seg)]
             in_block = True
         elif in_block:
             # 續行：去掉括號附註後整行只剩「姓名+律師」才視為同 block
@@ -320,9 +370,21 @@ def extract_lawyers(jfull):
             leftover = re.sub(r'[\s　]', '', RE_NAME_LAWYER.sub('', stripped))
             if RE_NAME_LAWYER.search(stripped) and not leftover:
                 add(stripped)
+                laf |= _laf_names(line)
+                last_names = [re.sub(r'[\s　]', '', m.group(1)) for m in RE_NAME_LAWYER.finditer(stripped)]
             else:
+                # 整行只有一個括號註記：是上一行最後一位律師的註記（block 照舊在這裡結束）
+                mo = RE_NOTE_ONLY.match(flat)
+                if mo and last_names and _is_laf_note(mo.group(1)):
+                    laf.add(last_names[-1])
                 in_block = False
-    return names
+                last_names = ()
+    return names, laf & set(names)
+
+
+def extract_lawyers(jfull):
+    """從裁判書當事人欄抽出律師姓名（去重；含同標籤多律師與續行）"""
+    return extract_lawyers_laf(jfull)[0]
 
 
 # ── 當事人方歸屬（協同/對造律師用，Phase 2）──
@@ -1045,6 +1107,7 @@ def parse(yyyymm):
     ccagg = defaultdict(int)   # (法院,字別) 案件數（含未抽到法官）→ court_month_jcase
     apagg = defaultdict(int)   # (律師,法院,職務) 法院選任職務的裁判數（mig 319）
     apfees = {}                # (jid,律師,職務) → 報酬裁定一筆（mig 321）
+    lafagg = defaultdict(int)  # (律師,法院,案類) 帶法扶括號註記的署名件數（mig 326）
     # 勝敗（mig 322）：(律師集合, 案類, side, 案由鍵) → [讀到的份數, 勝, 一部, 敗]
     oagg = defaultdict(lambda: [0, 0, 0, 0, 0, 0, 0])   # n, 勝, 一部, 敗, 一部偏勝, 一部各半, 一部偏敗
     has_outcome = outcome_parser() is not None
@@ -1086,7 +1149,9 @@ def parse(yyyymm):
                     apfees[(doc['JID'], fee[0], fee[1])] = {
                         'jid': doc['JID'], 'name': fee[0], 'court_name': court, 'yyyymm': yyyymm,
                         'role': fee[1], 'amount': fee[2], 'kind': fee[3], 'incl_cost': fee[4]}
-            lawyers = extract_lawyers(jfull)
+            lawyers, laf = extract_lawyers_laf(jfull)
+            for lname in laf:
+                lafagg[(lname, court, cat)] += 1
             for lname in lawyers:
                 la = lagg[(lname, court)]
                 la['n'] += 1
@@ -1234,6 +1299,8 @@ def parse(yyyymm):
               for k, v in ccagg.items()]
     aprows = [{'name': k[0], 'court_name': k[1], 'yyyymm': yyyymm, 'role': k[2], 'case_count': v}
               for k, v in apagg.items()]
+    lafrows = [{'name': k[0], 'court_name': k[1], 'yyyymm': yyyymm, 'cat': k[2], 'case_count': v}
+               for k, v in lafagg.items()]
     orows = [{'ym': yyyymm, 'lawyers': list(k[0]), 'cat': k[1], 'side': k[2], 'ck': k[3],
               'n': v[0], 'win': v[1], 'part': v[2], 'lose': v[3],
               'part_hi': v[4], 'part_mid': v[5], 'part_lo': v[6]} for k, v in oagg.items()]
@@ -1248,6 +1315,7 @@ def parse(yyyymm):
     with open(out_path, 'w', encoding='utf-8') as f:
         json.dump({**out, 'judges': rows, 'lawyers': lrows, 'prosecutors': prows,
                    'lawyer_appoint': aprows, 'lawyer_appoint_fees': list(apfees.values()),
+                   'lawyer_laf': lafrows,
                    'lawyer_judge': ljrows, 'cocounsel': corows, 'opposing': oprows,
                    'judge_jcase': jcrows, 'court_jcase': ccrows,
                    'pair_month': pmrows, 'amount_month': amrows,
@@ -1262,6 +1330,7 @@ def parse(yyyymm):
           f'{len(ljrows)} 律師×法官／{len(corows)} 協同／{len(oprows)} 對造 pair，'
           f'{len(pmrows)} 同方共列 pair，{len(ggrows)} 同案律師組合，'
           f'{len(aprows)} 個 (律師,法院,選任職務) 組合，'
+          f'法扶標註 {sum(r["case_count"] for r in lafrows)} 件（{len(lafrows)} 列），'
           f'{len(orows)} 列勝敗（讀出 {sum(r["win"] + r["part"] + r["lose"] for r in orows)}／{sum(r["n"] for r in orows)}），'
           f'民事金額覆蓋 {n_civil_amt}/{n_civil}，'
           f'{n_no_judge} 份未抽到法官，{(time.time()-t0)/60:.1f} 分鐘')
@@ -1280,6 +1349,16 @@ def _month_has_rows(table, ym_col, yyyymm):
     # 連線抖一下就被當成「沒上傳」會誤觸重傳
     r.raise_for_status()
     return len(r.json()) > 0
+
+
+def _table_exists(table):
+    """PostgREST 看不到這張表（404）才回 False；其他錯誤照丟，不把連線問題當成表不存在"""
+    r = requests.get(f'{SUPABASE_URL}/rest/v1/{table}', params={'select': '*', 'limit': 0},
+                     headers=HEADERS_SB, timeout=30, verify=False)
+    if r.status_code == 404:
+        return False
+    r.raise_for_status()
+    return True
 
 
 def month_uploaded(yyyymm, full=False):
@@ -1433,6 +1512,14 @@ def upload(yyyymm, tables=None):
     # 報酬裁定逐筆（mig 321）。有 key 就傳（空陣列也傳，才會把該月舊列清掉）
     if 'lawyer_appoint_fees' in data and want('lawyer_appoint_fees'):
         _upload_rows('lawyer_appoint_fees', yyyymm, data['lawyer_appoint_fees'])
+    # 法扶標註（mig 326；舊 agg.json 無此 key 時略過，該月由 laffill 覆蓋）
+    # 表還不存在（migration 沒套）時：月更整批上傳只警告、略過這一張，不讓後面的表跟著沒傳；
+    # 指名只傳這張（laffill）則照常報錯。
+    if 'lawyer_laf' in data and want('lawyer_laf_month_stats'):
+        if tables is None and not _table_exists('lawyer_laf_month_stats'):
+            print('  ⚠️ lawyer_laf_month_stats 不存在（mig 326 尚未套用），略過法扶標註；套用後用 laffill 補這個月')
+        else:
+            _upload_rows('lawyer_laf_month_stats', yyyymm, data['lawyer_laf'])
     # 勝敗（mig 322；舊 agg.json 或沒載到判讀程式時無此 key，略過；該月由 outcomefill 覆蓋）
     if 'outcomes' in data and want('outcome_group_month_stats'):
         _upload_rows('outcome_group_month_stats', yyyymm, data['outcomes'], ym_col='ym')
@@ -1521,6 +1608,8 @@ REFRESH_CHAIN = (
     ('refresh_lawyer_cause_stats', ('lawyer_cause_stats', 'refreshed_at'), 900),
     # 法院選任職務彙總（mig 319）；錨在 lawyer_month_stats 最新月，放在律師 rollup 之後
     ('refresh_lawyer_appoint_stats', ('lawyer_appoint_stats', 'refreshed_at'), 300),
+    # 法扶標註彙總（mig 326）：律師＋事務所兩張表；分母讀 lawyer_judgment_stats，要排在它後面
+    ('refresh_lawyer_laf_stats', ('lawyer_laf_stats', 'refreshed_at'), 300),
     # 勝敗彙總（mig 322）：律師／事務所／全體基準三張表，近 24 個月
     ('refresh_outcome_stats', ('outcome_baseline', 'refreshed_at'), 600),
     ('refresh_judge_changes', ('judge_changes', 'detected_at'), 600),
@@ -1944,6 +2033,45 @@ if __name__ == '__main__':
             ok, detail = _call_rpc('refresh_lawyer_appoint_stats',
                                    marker=('lawyer_appoint_stats', 'refreshed_at'), wait_max=360, tries=2)
             print(f'refresh_lawyer_appoint_stats: {"OK" if ok else "失敗"} {detail}')
+            if not ok:
+                failed.append('refresh')
+        if failed:
+            print(f'最終失敗: {failed}')
+            sys.exit(1)
+    elif cmd == 'laffill':
+        # 法扶標註回填（mig 326）：強制重解（舊 agg 快取沒有 lawyer_laf），只傳 lawyer_laf_month_stats
+        # 一張（理由同 appointfill）。冪等：該月已有列就跳過，--force 連已有列的月份也重跑（抽取規則改過時用）。
+        # 收尾只刷這張表的彙總（--no-refresh 可略過），不跑整條 refresh 鏈。
+        LAF_TABLES = ('lawyer_laf_month_stats',)
+        force = '--force' in sys.argv
+        failed = []
+        for ym in month_range(sys.argv[2], sys.argv[3]):
+            try:
+                if not force and _month_has_rows('lawyer_laf_month_stats', 'yyyymm', ym):
+                    print(f'{ym}: 法扶標註已上傳，跳過')
+                    continue
+                old_agg = os.path.join(WORK_DIR, f'{ym}_agg.json')
+                if os.path.exists(old_agg):
+                    os.remove(old_agg)
+                print(f'=== {ym} ===')
+                download(ym)
+                parse(ym)
+                upload(ym, tables=LAF_TABLES)
+                cleanup(ym, purge_rar=True)
+            except Exception as e:
+                print(f'{ym}: 失敗 — {e}，90 秒後重試上傳一次')
+                time.sleep(90)
+                try:
+                    upload(ym, tables=LAF_TABLES)
+                    cleanup(ym, purge_rar=True)
+                    print(f'{ym}: 重試成功')
+                except Exception as e2:
+                    print(f'{ym}: 重試仍失敗 — {e2}（重 dispatch 可補跑）')
+                    failed.append(ym)
+        if '--no-refresh' not in sys.argv:
+            ok, detail = _call_rpc('refresh_lawyer_laf_stats',
+                                   marker=('lawyer_laf_stats', 'refreshed_at'), wait_max=360, tries=2)
+            print(f'refresh_lawyer_laf_stats: {"OK" if ok else "失敗"} {detail}')
             if not ok:
                 failed.append('refresh')
         if failed:
