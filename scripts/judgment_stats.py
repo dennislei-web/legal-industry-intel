@@ -775,13 +775,37 @@ def extract_outcome_sides(jfull, cat, dt):
         else:
             side = next((PARTY_CAMP[r] for r in roles if PARTY_CAMP.get(r) in ('P', 'D')), 'X')
         res = p.get('result') if p.get('result') in ('勝', '一部', '敗') else None
-        m = merged.setdefault((side, res, roles), {'names': set(), 'level': p.get('level'), 'ratio': None})
+        m = merged.setdefault((side, res, roles), {'names': set(), 'level': p.get('level'), 'ratio': None,
+                                                   'custody': None})
         m['names'].update(blk)
         if m['ratio'] is None and res and isinstance(p.get('ratio'), (int, float)):
             m['ratio'] = float(p['ratio'])
+        if m['custody'] is None and res == '一部':
+            m['custody'] = custody_bucket(p.get('items'))
     return [{'lawyers': tuple(sorted(m['names'])), 'side': side, 'res': res, 'level': m['level'],
-             'ratio': m['ratio']}
+             'ratio': m['ratio'], 'custody': m['custody']}
             for (side, res, _roles), m in merged.items()]
+
+
+def custody_bucket(items):
+    """一部勝訴算不出比例時，用親權歸屬補分桶（2027-01 雷皓明拍板）：該方是主要照顧者＝偏勝(0)、
+    對造是主要照顧者＝偏敗(2)、共同親權看不出主照或子女各歸一方＝各半(1)；主文沒有親權項目回 None。
+    單獨親權算主照；共同親權看判讀程式的 main，沒有就看會面交往（只有對造拿到會面交往＝孩子跟我方住）。
+    寫在管線這一層，不動 case_outcome_parse.py（那份是原樣複製）。"""
+    items = items or []
+    visit = [x.get('who') for x in items if x.get('item') == '會面交往' and x.get('who') in ('我方', '對造')]
+    score, seen = 0, False
+    for it in items:
+        if it.get('item') != '親權':
+            continue
+        seen = True
+        who = it.get('who')
+        if who == '共同':
+            who = it.get('main') or ({'對造': '我方', '我方': '對造'}[visit[0]] if len(set(visit)) == 1 else None)
+        score += {'我方': 1, '對造': -1}.get(who, 0)
+    if not seen:
+        return None
+    return 0 if score > 0 else 2 if score < 0 else 1
 
 
 def part_bucket(ratio):
@@ -1095,11 +1119,13 @@ def parse(yyyymm):
                 la['doctypes'][dt] += 1
             osides = extract_outcome_sides(jfull, cat, dt) if has_outcome and lawyers else []
             for os_ in osides:
-                o = oagg[(os_['lawyers'], cat, os_['side'], ck)]
+                o = oagg[(os_['lawyers'], cat, os_['side'], ck, court or '')]
                 o[0] += 1
                 if os_['res']:
                     o[('勝', '一部', '敗').index(os_['res']) + 1] += 1
                     pb = part_bucket(os_['ratio']) if os_['res'] == '一部' else None
+                    if pb is None and os_['res'] == '一部':
+                        pb = os_.get('custody')     # 比例算不出時用親權主照補（家事）
                     if pb is not None:
                         o[4 + pb] += 1
             amt = None
@@ -1157,7 +1183,7 @@ def parse(yyyymm):
                 oevents.append({
                     'jid': doc.get('JID'), 'jdate': str(doc.get('JDATE') or ''), 'court': court,
                     'jyear': str(doc.get('JYEAR') or ''), 'jcase': jcase, 'cat': cat, 'ck': ck, 'dt': dt,
-                    'level': os_['level'], 'judges': list(judges), 'side': os_['side'], 'res': os_['res'], 'ratio': os_['ratio'],
+                    'level': os_['level'], 'judges': list(judges), 'side': os_['side'], 'res': os_['res'], 'ratio': os_['ratio'], 'custody': os_.get('custody'),
                     'lawyers': list(os_['lawyers']),
                     # 對造有沒有律師：同一份裁判另一方也讀到代理團。False 含「對造律師沒被認出立場」的少數情形
                     'opp_lawyer': any(x['side'] == opp for x in osides) if opp else None,
@@ -1234,7 +1260,7 @@ def parse(yyyymm):
               for k, v in ccagg.items()]
     aprows = [{'name': k[0], 'court_name': k[1], 'yyyymm': yyyymm, 'role': k[2], 'case_count': v}
               for k, v in apagg.items()]
-    orows = [{'ym': yyyymm, 'lawyers': list(k[0]), 'cat': k[1], 'side': k[2], 'ck': k[3],
+    orows = [{'ym': yyyymm, 'lawyers': list(k[0]), 'cat': k[1], 'side': k[2], 'ck': k[3], 'court': k[4],
               'n': v[0], 'win': v[1], 'part': v[2], 'lose': v[3],
               'part_hi': v[4], 'part_mid': v[5], 'part_lo': v[6]} for k, v in oagg.items()]
     out = {'outcomes': orows} if has_outcome else {}   # 沒載到判讀程式就不放這個 key，upload 不會清掉舊列
