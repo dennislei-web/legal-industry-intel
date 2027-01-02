@@ -1375,10 +1375,10 @@
         <br>※ 選了案由種類或子類仍可再選<strong>法院</strong>（mig 258）：近 5 年的種類排名讀法院層統計；選了年度或子類時改為即時計算，大法院約需 2–5 秒。法院只到 38 個機關層級，簡易庭的案件併在所屬地方法院，不能單選簡易庭。
       </div>
       <div id="fmFootOutcome" style="font-size:0.75rem;color:var(--text-muted);margin:-8px 0 16px;line-height:1.6;">
-        ※ <strong>勝／一部／敗</strong>欄（mig 322／323）＝公開裁判書主文的自動判讀，<strong>近 24 個資料月</strong>（與案量的近 5 年不同）；「一方一份裁判」算一筆，只計讀得出結果的。<strong>和解、調解、撤回與不公開的裁判都不在內</strong>，所以這不是「勝訴率」。未選案類時為民事＋家事＋行政（刑事的「勝」只有無罪類、「敗」是有罪且須入監類，與民事不可比；要看刑事請選案類）。
-        <br>※ 色條由左到右：勝、<span style="color:#8fbf5a;">一部偏勝</span>、一部各半或程度不明、<span style="color:#e08a3c;">一部偏敗</span>、敗。「偏勝／偏敗」＝該方勝的程度達三分之二以上／三分之一以下，依主文的訴訟費用負擔比例或各項請求准駁判定；民事約七成的一部算得出程度、家事約五成，刑事算不出。
+        ※ <strong>勝／一部／敗</strong>欄（mig 322／323／324）＝公開裁判書主文的自動判讀，區間為 <strong>2021 年 1 月起至最新資料月</strong>（約 70 個月，實際月數見表頭；與案量的近 5 年略有不同）；「一方一份裁判」算一筆，只計讀得出結果的。<strong>和解、調解、撤回與不公開的裁判都不在內</strong>，所以這不是「勝訴率」。未選案類時為民事＋家事＋行政（刑事的「勝」只有無罪類、「敗」是有罪且須入監類，與民事不可比；要看刑事請選案類）。
+        <br>※ 色條由左到右：勝、<span style="color:#8fbf5a;">一部偏勝</span>、一部各半或程度不明、<span style="color:#e08a3c;">一部偏敗</span>、敗。「偏勝／偏敗」＝該方勝的程度達三分之二以上／三分之一以下，依主文的訴訟費用負擔比例或各項請求准駁判定；算不出比例而主文有<strong>親權</strong>歸屬時，該方是主要照顧者算偏勝、對造是主要照顧者算偏敗、看不出主照或子女各歸一方算各半。民事約七成的一部算得出程度，刑事算不出。
         <br>※ 滑鼠移到色條可看「與同類相比」＝該所比例減去<strong>同案類×立場（原告方／被告方）×案由種類</strong>下全體的比例（百分點）；每家的基準依其案件組合而不同。同一案由種類內案件難易、客戶類型仍差很多，<strong>差距反映的多半是案件組成與選案，不等於律師能力</strong>；份數少時運氣成分也大。這張表依案量排序，不依勝敗排名。
-        <br>※ 勝敗資料只有案類與案由種類兩個維度：選了<strong>法院、年度或子類</strong>時不顯示這一欄；「依業務領域」切法的分類不同，也不顯示。
+        <br>※ 選了<strong>法院</strong>時，這一欄只計該法院的裁判，「與同類相比」的基準也換成同一法院的全體；單一法院的份數少，<strong>不足 10 份的只顯示份數、不畫比例</strong>。選了<strong>年度或子類</strong>時不顯示這一欄；「依業務領域」切法的分類不同，也不顯示。
       </div>
       <div id="fmFootArea" style="display:none;font-size:0.75rem;color:var(--text-muted);margin:8px 0 16px;line-height:1.6;">
         ※ <strong>業務領域</strong>是把判決書案由歸成 15 類（例：勞動＝僱傭＋勞動特別法；車禍交通＝損害賠償的交通事故＋刑事過失傷害、過失致死）。一般民事、醫療與無法歸類的案件不在 15 類內，「刑事」是扣掉已歸到專門領域後的其餘刑事案件，所以各領域加總不等於全部案量；要看完整的民事或刑事排名請切回「依法院案由」。
@@ -11179,7 +11179,7 @@ const AMT_BUCKET_ORDER = ['1-10萬', '10-50萬', '50-100萬', '100-500萬', '500
 const AMT_BUCKET_COLORS = ['rgba(79,142,247,0.45)', 'rgba(79,142,247,0.6)', 'rgba(69,183,209,0.7)',
   'rgba(76,175,130,0.75)', 'rgba(201,168,76,0.8)', 'rgba(224,146,60,0.85)'];
 
-// 律師公開裁判勝敗卡（mig 322 lawyer_outcome_stats；近 24 個資料月，依姓名、含掛名）
+// 律師公開裁判勝敗卡（mig 322 lawyer_outcome_stats；區間見 outcome_baseline 的 from_ym～to_ym，mig 324 起約 70 個月；依姓名、含掛名）
 // 對照＝outcome_baseline 同案類×立場的全體比例（律師層沒有案由維度，只能粗比）；不做排名
 let _outcomeBaseP = null;
 function ensureOutcomeBase() {
@@ -11237,7 +11237,7 @@ function renderLawyerOutcomeCard(rows, base, ambiguous) {
       <div style="font-size:0.72rem;color:var(--text-muted);margin-top:8px;line-height:1.6;">
         只計<b>公開裁判</b>中讀得出結果的（一方一份裁判算一筆）；和解、調解、撤回與不公開的裁判都不在內，<b>不是勝訴率</b>。
         依姓名歸戶、<b>含掛名</b>（共同列名的每位律師都各算一筆）。刑事辯護的「勝」只有無罪類、「敗」是有罪且須入監類。
-一部的「偏勝／偏敗」＝該方勝的程度達三分之二以上／三分之一以下（依訴訟費用負擔比例或各項請求准駁），刑事算不出。
+一部的「偏勝／偏敗」＝該方勝的程度達三分之二以上／三分之一以下（依訴訟費用負擔比例或各項請求准駁；算不出時看親權主要照顧者歸誰），刑事算不出。
         「全體同立場」未按案由調整——案件類型與客戶組成不同，比例本來就會不同，份數少時運氣成分也大，<b>不宜據此比較律師能力</b>。
       </div>
     </div>`;
@@ -15463,14 +15463,17 @@ function renderDrB2cTable() {
 // 版圖表的勝敗欄（mig 322／323）：只查畫面上列出的事務所。沒選案由種類 → firm_outcome_ranking（含與同類的差）；
 // 選了種類 → 直讀 firm_outcome_stats＋outcome_baseline 現算。查不到或失敗回空 Map（欄位顯示「—」）。
 const FM_OUT_CATS = ['民事', '家事', '行政', '刑事'];
-async function fmOutcomeFor(names, cat, group) {
+async function fmOutcomeFor(names, cat, group, court) {
   const out = new Map();
   if (!names.length || (!group && cat && !FM_OUT_CATS.includes(cat))) return out;
   const chunks = [];
   for (let i = 0; i < names.length; i += 35) chunks.push(names.slice(i, i + 35));   // 所名放在網址裡，分批避免過長
   try {
-    if (!group) {
-      const res = await Promise.all(chunks.map(c => db.rpc('firm_outcome_ranking', { p_cat: cat, p_min: 1 }).in('firm_name', c)));
+    if (!group || court) {
+      // 選了法院走法院層（mig 324，基準＝同法院×案類×立場×案由種類）；沒選走全國
+      const res = await Promise.all(chunks.map(c => (court
+        ? db.rpc('firm_outcome_court_ranking', { p_court: court, p_cat: cat || null, p_group: group || null, p_min: 1 })
+        : db.rpc('firm_outcome_ranking', { p_cat: cat, p_min: 1 })).in('firm_name', c)));
       res.forEach(r => (r.data || []).forEach(x => out.set(x.firm_name, {
         d: Number(x.decided), win: Number(x.win), part: Number(x.part), lose: Number(x.lose),
         part_hi: Number(x.part_hi) || 0, part_mid: Number(x.part_mid) || 0, part_lo: Number(x.part_lo) || 0,
@@ -15499,15 +15502,17 @@ async function fmOutcomeFor(names, cat, group) {
   } catch (e) { console.log('fmOutcomeFor error:', e); }
   return out;
 }
-function fmOutCell(e) {
+function fmOutCell(e, court) {
   if (!e || !e.d) return '<span style="color:var(--text-muted);">—</span>';
+  // 單一法院份數少，比例波動大：不足 10 份只給份數
+  if (court && e.d < 10) return `<span style="font-size:0.7rem;color:var(--text-muted);" title="讀出 ${e.d} 份：勝 ${e.win}｜一部 ${e.part}｜敗 ${e.lose}\n不足 10 份，不顯示比例">${e.d} 份（不足 10 份）</span>`;
   const pp = v => { const n = v * 100; return (n > 0 ? '+' : '') + n.toFixed(1); };
   const pc = v => Math.round(v / e.d * 100);
   const ps = outcomePartSeg(e, e.d);
   const tip = `讀出 ${e.d} 份：勝 ${e.win}｜一部 ${e.part}｜敗 ${e.lose}` + (ps.txt ? '\n' + ps.txt : '')
     + `\n勝：該所 ${(e.win / e.d * 100).toFixed(1)}%｜同類案件 ${(e.xw * 100).toFixed(1)}%（${pp(e.wd)}）`
     + `\n敗：該所 ${(e.lose / e.d * 100).toFixed(1)}%｜同類案件 ${(e.xl * 100).toFixed(1)}%（${pp(e.ld)}）`
-    + '\n同類＝全體在同案類×立場×案由種類下的比例，依該所案件組合加權';
+    + `\n同類＝全體在同${court ? '法院×' : ''}案類×立場×案由種類下的比例，依該所案件組合加權`;
   return `<div title="${escHtml(tip)}"><div style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:rgba(128,128,128,0.16);">
       <span style="width:${e.win / e.d * 100}%;background:var(--green);"></span>${ps.seg}<span style="width:${e.lose / e.d * 100}%;background:var(--red);"></span></div>
     <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;white-space:nowrap;">${e.d.toLocaleString()} 份｜${pc(e.win)}／${pc(e.part)}／${pc(e.lose)}%</div></div>`;
@@ -15680,11 +15685,14 @@ async function loadFirmMap() {
   const hasDedup = rows.some(r => (r.dup_cases || 0) > 0);
   const fmVal = r => hasDedup && r.dedup_cases != null ? Number(r.dedup_cases) : Number(r.cases);
   const period = year ? `${year} 年` : '近 5 年';
-  const showOut = !court && !year && !sub && (group || !cat || FM_OUT_CATS.includes(cat));   // 勝敗只有案類、案由種類兩個維度
+  const showOut = !year && !sub && (group || !cat || FM_OUT_CATS.includes(cat));   // 勝敗有案類、案由種類、法院三個維度（mig 324）；年度與子類沒有
+  const ob = showOut ? await ensureOutcomeBase() : null;
+  const outPeriod = ob && ob.from && ob.to
+    ? `近 ${(Number(ob.to.slice(0, 4)) - Number(ob.from.slice(0, 4))) * 12 + Number(ob.to.slice(4)) - Number(ob.from.slice(4)) + 1} 月` : '';
   document.getElementById('fmThead').innerHTML = `<tr><th style="${FM_TH}width:48px;">#</th><th style="${FM_TH}">事務所</th>
     <th style="${FM_TH}text-align:right;width:${showOut ? 34 : 48}%;">${hasDedup ? '案量（去重）' : '出庭數（名目）'}・${period}</th>
     <th style="${FM_TH}text-align:right;">出庭律師數</th>
-    ${showOut ? `<th style="${FM_TH}width:24%;padding-left:16px;" title="公開裁判書主文自動判讀，近 24 個資料月；不是勝訴率。說明見表格下方">勝／一部／敗・近 24 月${!group && !cat ? '（不含刑事）' : ''}</th>` : ''}</tr>`;
+    ${showOut ? `<th style="${FM_TH}width:24%;padding-left:16px;" title="公開裁判書主文自動判讀${ob && ob.from ? `，${ob.from.slice(0, 4)}-${ob.from.slice(4)}～${ob.to.slice(0, 4)}-${ob.to.slice(4)}` : ''}；不是勝訴率。說明見表格下方">勝／一部／敗${outPeriod ? '・' + outPeriod : ''}${!group && !cat ? '（不含刑事）' : ''}</th>` : ''}</tr>`;
 
   // KPI：喆律競爭位置
   const zhelu = rows.find(r => isZheluFirm(r.firm_name));
@@ -15707,7 +15715,7 @@ async function loadFirmMap() {
   document.getElementById('fmNote').textContent = `列出前 ${Math.min(100, rows.length)} 名，橫條長度＝案量。`
     + (extra ? `喆律排第 ${zhelu.rank} 名，補列在最後。` : '') + '點所名開啟該所詳情。';
   const max = fmVal(rows[0]);
-  const outMap = showOut ? await fmOutcomeFor(listed.map(r => r.firm_name), cat, group) : new Map();
+  const outMap = showOut ? await fmOutcomeFor(listed.map(r => r.firm_name), cat, group, court) : new Map();
   if (seq !== _fmSeq) return;
   body.innerHTML = listed.map(r => {
     const z = isZheluFirm(r.firm_name);
@@ -15717,7 +15725,7 @@ async function loadFirmMap() {
       <td>${firmLink(r.firm_name, z ? 'font-weight:700;' : '')}</td>
       <td>${fmBarCell(fmVal(r), max, fmVal(r).toLocaleString(), z, tip)}</td>
       <td style="text-align:right;">${r.lawyer_count}</td>
-      ${showOut ? `<td style="padding-left:16px;">${fmOutCell(outMap.get(r.firm_name))}</td>` : ''}
+      ${showOut ? `<td style="padding-left:16px;">${fmOutCell(outMap.get(r.firm_name), court)}</td>` : ''}
     </tr>`;
   }).join('');
 }

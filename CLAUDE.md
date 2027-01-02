@@ -451,6 +451,14 @@
   `part` 減三桶合計＝算不出程度（刑事的一部一律算不出；民事約七成、家事約五成算得出）。
   舊程式上傳的月份三欄是 0，要有值得 `outcomefill <起> <迄> --force` 重跑（2024-11 起已重跑）。
   ⚠️ upload 是先刪該月再插入：**欄位沒加就跑新程式，插入失敗會把該月清空**——新環境先套 323。
+- **親權補分桶（2027-01 雷皓明拍板）**：一部算不出比例而主文有親權項目時，`custody_bucket()` 補桶——
+  該方是主要照顧者（單獨親權或共同親權主照）＝偏勝、對造主照＝偏敗、看不出主照或子女各歸一方＝各半。
+  寫在 `judgment_stats.py`，**不動 `case_outcome_parse.py`**（那份是從 lawyer-dashboard 原樣複製）。
+- **法院維度＋區間 70 個月（mig 324）**：`outcome_group_month_stats.court`（口徑同 lawyer_month_stats.court_name）；
+  `refresh_outcome_stats()` 預設 24→70 個月，另建 `firm_outcome_court_stats`／`outcome_court_baseline`；
+  RPC `firm_outcome_court_ranking(p_court, p_cat, p_group, p_min)`（基準＝同法院×案類×立場×案由種類）。
+  前端版圖表選了法院改走這支（不足 10 份只顯示份數）；年度、子類仍不顯示勝敗。
+  表頭區間由 `outcome_baseline.from_ym～to_ym` 動態算。新環境先套 324 再跑新程式（理由同 323）。
 - **前端**：勝敗併在事務所總覽「事務所版圖」表的「勝／一部／敗・近 24 月」欄（`fmOutcomeFor`／`fmOutCell`，
   2027-01 自獨立卡併入）：只查畫面上列出的所——沒選案由種類走 `firm_outcome_ranking`（`.in(firm_name)` 過濾），
   選了種類直讀 `firm_outcome_stats`＋`outcome_baseline` 現算與同類的差（色條的滑鼠提示列出該所比例與同類基準）。**勝敗只有案類、案由種類兩個維度**，
